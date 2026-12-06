@@ -1,0 +1,79 @@
+#!/bin/bash
+
+# taskman.sh - Task & Project Manager (ENCS3130 Linux Lab project)
+
+# A terminal-based manager for projects and tasks. Data is stored in
+# plain text files; fields are separated by the pipe character "|".
+
+# tasks.txt fields:
+#   1 TASK_ID      2 PROJECT_ID    3 TITLE         4 PRIORITY
+#   5 STATUS       6 DUE_DATE      7 CATEGORY      8 DEPENDS_ON
+#   9 RECURRENCE  10 CREATED_DATE 11 COMPLETED_DATE
+
+# projects.txt fields:
+#   1 PROJECT_ID   2 NAME          3 OWNER         4 CREATED_DATE
+#   5 STATUS
+
+# Without options the script shows an interactive menu.
+# With options (-h -f -t -l -R -n) it performs one read-only action.
+
+
+
+# Paths
+# SCRIPT_DIR is the folder that contains this script. Using it instead
+# of "./" keeps the script working under cron, which starts jobs from
+# the home folder with a minimal environment.
+# DATA_DIR holds all data files 
+SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
+DATA_DIR="$SCRIPT_DIR/data"
+
+# is_valid_date DATE
+# Returns 0 (true) if DATE is written YYYY-MM-DD and is a real calender
+# date, otherwise returns 1 (false). 
+is_valid_date() {
+    local date_value="$1"
+
+    # Part 1: the format must be 4 digits, dash, 2 digits, dash, 2 digits
+    [[ "$date_value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+
+    # Part 2: date must accept it and print the same value back
+    [ "$(date -d "$date_value" +%F 2>/dev/null)" = "$date_value" ]
+}
+
+# init_data_dir
+# Creates the data directory and any missing data file (empty) on the
+# first run. Existing files are left untouched, so no data is lost.
+
+init_data_dir() {
+    mkdir -p "$DATA_DIR"
+    for file in projects.txt tasks.txt activity.log notifications.log counters.txt; do
+        [ -f "$DATA_DIR/$file" ] || : > "$DATA_DIR/$file"
+    done
+}
+
+
+# main_menu
+# Shows the service menu in a loop and reads the user's choice.
+# Choice 0 exits; any invalid choice prints a message and asks again.
+# Services 1-13 are placeholders until their functions are written.
+
+main_menu() {
+    while true; do
+        echo "		 Task & Project Manager"
+        echo " 1) Manage Projects     8) Deadline View"
+        echo " 2) Add Task            9) Blocked Tasks Report"
+        echo " 3) Update Task        10) Project Progress Report"
+        echo " 4) Change Task Status 11) Statistics Summary"
+        echo " 5) Delete Task        12) Export Completed Tasks"
+        echo " 6) List Tasks         13) Activity History"
+        echo " 7) Search Tasks        0) Exit"
+        IFS= read -r -p "Choice: " choice
+        case "$choice" in
+            0) echo "Goodbye."; break ;;
+            [1-9]|1[0-3]) echo "Service $choice is not written yet." ;;
+            *) echo "Invalid choice, try again." ;;
+        esac
+    done
+}
+init_data_dir
+main_menu
