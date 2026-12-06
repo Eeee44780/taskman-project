@@ -76,6 +76,49 @@ init_data_dir() {
     done
 }
 
+# next_id KIND
+# KIND is "project" or "task". Reads counters.txt (a missing or empty
+# value counts as 0), adds one to the right counter, saves both
+# counters, and prints the new ID, e.g. T017 or P004.
+# Use it like:  new_id=$(next_id task)
+next_id() {
+    local kind="$1"
+    local counter_file="$DATA_DIR/counters.txt"
+    local last_project last_task tmp_file new_number prefix
+
+    # Read the current counters; "|| true" is not needed because grep's
+    # failure inside $( ) just leaves the variable empty
+    last_project="$(grep '^LAST_PROJECT=' "$counter_file" | cut -d= -f2)"
+    last_task="$(grep '^LAST_TASK=' "$counter_file" | cut -d= -f2)"
+    last_project="${last_project:-0}"
+    last_task="${last_task:-0}"
+
+    # Increase the counter that was asked for
+    case "$kind" in
+        project)
+            last_project=$((10#$last_project + 1))
+            new_number="$last_project"
+            prefix="P"
+            ;;
+        task)
+            last_task=$((10#$last_task + 1))
+            new_number="$last_task"
+            prefix="T"
+            ;;
+        *)
+            echo "next_id: unknown kind '$kind'" >&2
+            return 1
+            ;;
+    esac
+
+    # Save both counters safely: temp file in the data dir, then mv
+    tmp_file="$(mktemp "$DATA_DIR/.tmp.XXXXXX")"
+    printf 'LAST_PROJECT=%s\nLAST_TASK=%s\n' "$last_project" "$last_task" > "$tmp_file"
+    mv "$tmp_file" "$counter_file"
+
+    # Print the ID, zero-padded to 3 digits
+    printf '%s%03d\n' "$prefix" "$new_number"
+}
 
 # main_menu
 # Shows the service menu in a loop and reads the user's choice.
