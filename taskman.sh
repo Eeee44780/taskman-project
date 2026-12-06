@@ -26,6 +26,7 @@
 # DATA_DIR holds all data files 
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
 DATA_DIR="$SCRIPT_DIR/data"
+OPT_DATE=""    # reference date from the -t option (empty if not given)
 
 # is_valid_date DATE
 # Returns 0 (true) if DATE is written YYYY-MM-DD and is a real calender
@@ -38,6 +39,30 @@ is_valid_date() {
 
     # Part 2: date must accept it and print the same value back
     [ "$(date -d "$date_value" +%F 2>/dev/null)" = "$date_value" ]
+}
+
+# get_reference_date
+# Sets the global REF_DATE ("today" for the whole script), choosing in
+# order: the -t option (stored in OPT_DATE), the TODAY environment
+# variable, then the real date. An invalid date stops the script with
+# an error on stderr and exit code 2.
+get_reference_date() {
+    local candidate
+
+    if [ -n "$OPT_DATE" ]; then
+        candidate="$OPT_DATE"
+    elif [ -n "$TODAY" ]; then
+        candidate="$TODAY"
+    else
+        candidate="$(date +%F)"
+    fi
+
+    if ! is_valid_date "$candidate"; then
+        echo "Error: invalid reference date '$candidate'" >&2
+        exit 2
+    fi
+
+    REF_DATE="$candidate"
 }
 
 # init_data_dir
@@ -75,5 +100,7 @@ main_menu() {
         esac
     done
 }
+
+get_reference_date
 init_data_dir
 main_menu
