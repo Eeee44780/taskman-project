@@ -409,7 +409,7 @@ can_complete() {
             count=split(deps[target], ids, ",")
             allowed=1
             for (i=1; i<=count; i++) {
-                if (status[ids[i]] != "Completed") {
+                if (!(ids[i] in status) || status[ids[i]] != "Completed") {
                     printf "Cannot complete: %s (Status: %s)\n",
                         ids[i],
                         (ids[i] in status ? status[ids[i]] : "Missing")
