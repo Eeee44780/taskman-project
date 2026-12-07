@@ -370,7 +370,7 @@ is_blocked() {
             count=split(deps[target], ids, ",")
             blocked=0
             for (i=1; i<=count; i++) {
-                if (status[ids[i]] != "Completed") {
+                if (!(ids[i] in status) || status[ids[i]] != "Completed") {
                     printf "Blocking task: %s (Status: %s)\n",
                         ids[i],
                         (ids[i] in status ? status[ids[i]] : "Missing")
