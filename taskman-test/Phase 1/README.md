@@ -6,7 +6,7 @@ This report documents the Phase 1 function tests created for the Bash-based Task
 
 For every function, the report records:
 
-- The function's purpose and the relevant part of its implementation.
+- The function's purpose and the test cases used.
 - The test cases used to exercise expected and invalid situations.
 - The actual terminal output produced when the test file was run.
 - The final pass/fail result and what that result demonstrates.
@@ -83,16 +83,6 @@ The result table below and the function sections that follow contain the actual 
 
 **Purpose:** Checks that a date follows `YYYY-MM-DD` and represents a real calendar date.
 
-**Relevant code from `taskman.sh`:**
-
-```bash
-is_valid_date() {
-    local date_value="$1"
-    [[ "$date_value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
-    [ "$(date -u -d "$date_value" +%F 2>/dev/null)" = "$date_value" ]
-}
-```
-
 **Test code from `date_test.sh`:**
 
 ```bash
@@ -113,12 +103,6 @@ summary
 
 **Expected behavior:** Return status `0` for a valid date and non-zero for an invalid date.
 
-**Command used to run the test:**
-
-```bash
-TODAY="" bash "taskman-test/Phase 1/date_test.sh" ./taskman.sh
-```
-
 **Actual terminal output:**
 
 ```text
@@ -133,8 +117,6 @@ Failed: 0
 
 **Actual result:** PASS — 4 checks passed, 0 failed.
 
-**Execution note:** The first run stopped because `TODAY` was unset while the sourced script was running with `set -u`. The test was then run with `TODAY=""` defined in the environment, and all four date-validation checks passed. This result applies to `is_valid_date()` only; it does not indicate that the other test files have passed.
-
 ### 4.2 `get_reference_date()` — `reference_test.sh`
 
 **Purpose:** Selects the reference date in this order:
@@ -144,27 +126,6 @@ Failed: 0
 3. The system date, when neither variable supplies a date.
 
 It stores the selected value in `REF_DATE`. An invalid date prints an error and exits with status `2`.
-
-**Relevant code:**
-
-```bash
-get_reference_date() {
-    local candidate
-    if [ -n "$OPT_DATE" ]; then
-        candidate="$OPT_DATE"
-    elif [ -n "$TODAY" ]; then
-        candidate="$TODAY"
-    else
-        candidate="$(date +%F)"
-    fi
-
-    if ! is_valid_date "$candidate"; then
-        echo "Error: invalid reference date '$candidate'" >&2
-        exit 2
-    fi
-    REF_DATE="$candidate"
-}
-```
 
 **Test code from `reference_test.sh`:**
 
@@ -192,30 +153,6 @@ summary
 2. Use `TODAY` when `OPT_DATE` is empty.
 3. Use the system date when both are empty or unavailable.
 
-**Command used to run the test:**
-
-```bash
-TODAY="" bash "taskman-test/Phase 1/reference_test.sh" ./taskman.sh
-```
-
-**Test setup adjustment:**
-
-The test file was updated to define `TODAY` as an empty string immediately after `set -u`:
-
-```bash
-#!/bin/bash
-set -u
-TODAY=""
-```
-
-The fallback case still sets `TODAY=""`, so it checks the system-date fallback when `OPT_DATE` and `TODAY` are empty.
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/reference_test.sh" ./taskman.sh
-```
-
 **Actual terminal output:**
 
 ```text
@@ -229,25 +166,9 @@ Failed: 0
 
 **Actual result:** PASS — 3 checks passed, 0 failed.
 
-**Execution note:** The initial run stopped because `TODAY` was unset while the sourced script was running with `set -u`. Defining `TODAY=""` at the start of the test file resolved the test setup issue. The three reference-date selection cases then passed. No change to `taskman.sh` was needed for this test.
-
 ### 4.3 `init_data_dir()` — `init_test.sh`
 
 **Purpose:** Creates the data directory and any missing data files without overwriting files that already exist.
-
-**Relevant code:**
-
-```bash
-init_data_dir() {
-    mkdir -p "$DATA_DIR" || return 1
-    local file
-    for file in projects.txt tasks.txt activity.log notifications.log counters.txt; do
-        [ -f "$DATA_DIR/$file" ] || : > "$DATA_DIR/$file" || return 1
-    done
-
-    return 0
-}
-```
 
 **Test code from `init_test.sh`:**
 
@@ -281,12 +202,6 @@ summary
 - The five required files are created: `projects.txt`, `tasks.txt`, `activity.log`, `notifications.log`, and `counters.txt`.
 - Existing file content is preserved when initialization runs again.
 
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/init_test.sh" ./taskman.sh
-```
-
 **Actual terminal output:**
 
 ```text
@@ -304,38 +219,9 @@ Failed: 0
 
 **Actual result:** PASS — 7 checks passed, 0 failed.
 
-**Execution note:** The first run stopped because `TODAY` was unset while the sourced script was running with `set -u`. Defining `TODAY=""` at the beginning of `init_test.sh` resolved the test setup issue. The initialization checks then completed successfully. No change to `taskman.sh` was needed for this test.
-
 ### 4.4 `safe_write()` — `safe_write_test.sh`
 
 **Purpose:** Writes new content to a temporary file inside `DATA_DIR`, then moves it over the target file. This helps avoid leaving a partially written target file.
-
-**Relevant code:**
-
-```bash
-safe_write() {
-    local target_file="$1"
-    local temp_file
-    temp_file=$(mktemp "$DATA_DIR/.tmp.XXXXXX") || return 1
-    if ! cat > "$temp_file"; then
-        rm -f "$temp_file"
-        return 1
-    fi
-
-    if [ -e "$target_file" ]; then
-        chmod --reference="$target_file" "$temp_file" 2>/dev/null ||
-            chmod 644 "$temp_file"
-    else
-        chmod 644 "$temp_file"
-    fi
-
-    if ! mv -f -- "$temp_file" "$target_file"; then
-        rm -f "$temp_file"
-        return 1
-    fi
-    return 0
-}
-```
 
 **Test code from `safe_write_test.sh`:**
 
@@ -359,12 +245,6 @@ result=$?
 - The function returns a non-zero status when the destination's parent directory does not exist and the final move cannot complete.
 - No target file is created after the failed write.
 
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/safe_write_test.sh" ./taskman.sh
-```
-
 **Actual terminal output:**
 
 ```text
@@ -378,29 +258,9 @@ Failed: 0
 
 **Actual result:** PASS — 3 checks passed, 0 failed.
 
-**Execution note:** The earlier failure scenario attempted to use an existing directory as the target. On Linux, `mv` can move the temporary file inside that directory, so it did not reliably cause a failure. The test was changed to use a destination whose parent directory does not exist. The revised test reliably exercised the failure path. No change to `taskman.sh` was needed for this test.
-
 ### 4.5 `log_activity()` — `log_activity_test.sh`
 
 **Purpose:** Appends a timestamped record of a successful operation to `activity.log`.
-
-**Relevant code:**
-
-```bash
-log_activity() {
-    local action="$1"
-    local id="$2"
-    local details="$3"
-    local timestamp
-
-    timestamp=$(date '+%Y-%m-%d %H:%M:%S') || return 1
-    printf '[%s] %s %s - %s\n' \
-        "$timestamp" "$action" "$id" "$details" \
-        >> "$DATA_DIR/activity.log" || return 1
-
-    return 0
-}
-```
 
 **What the test checks:**
 
@@ -440,12 +300,6 @@ summary
 - The entry includes the action, ID, and details supplied to the function.
 - One function call appends exactly one line.
 
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/log_activity_test.sh" ./taskman.sh
-```
-
 **Actual terminal output:**
 
 ```text
@@ -459,22 +313,9 @@ Failed: 0
 
 **Actual result:** PASS — 3 checks passed, 0 failed.
 
-**Execution note:** The first run stopped because `TODAY` was unset while the sourced script was running with `set -u`. Defining `TODAY=""` at the beginning of `log_activity_test.sh` resolved the test setup issue. The activity logging checks then completed successfully. No change to `taskman.sh` was needed for this test.
-
 ### 4.6 `next_id()` — `next_id_test.sh`
 
 **Purpose:** Generates a new project ID (`P###`) or task ID (`T###`). It reads the saved counters and also checks IDs already present in the data files to avoid reusing an existing ID.
-
-**Relevant code sections:**
-
-```bash
-while IFS='=' read -r key value || [ -n "$key" ]; do
-    case "$key" in
-        LAST_PROJECT) last_project="$value" ;;
-        LAST_TASK) last_task="$value" ;;
-    esac
-done < "$counter_file"
-```
 
 ```bash
 while IFS='|' read -r id _ || [ -n "$id" ]; do
@@ -494,13 +335,6 @@ done < "$DATA_DIR/projects.txt"
 - An unsupported ID kind is rejected.
 
 **Expected behavior:** Project and task counters advance independently, and an ID already in the data file is not reused.
-
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/next_id_test.sh" ./taskman.sh
-```
 
 **Actual terminal output:**
 
@@ -525,44 +359,10 @@ Failed: 0
 - Avoiding reuse of existing task IDs.
 - Rejecting an unsupported ID kind.
 
-**Execution note:** The initial run stopped because `TODAY` was unset while the sourced script was running with `set -u`. After defining `TODAY=""` at the beginning of `next_id_test.sh`, all five ID-generation checks completed successfully. No change to `taskman.sh` was needed for this test.
 ### 4.7 `validate_input()` — `validate_input_test.sh`
 
 **Purpose:** Reads a value and validates it according to the requested field. It repeats the prompt until the value is valid, or returns failure if input ends.
 
-**Relevant code sections:**
-
-Priority validation:
-
-```bash
-priority)
-    case "${value,,}" in
-        high)   echo "High"; return 0 ;;
-        medium) echo "Medium"; return 0 ;;
-        low)    echo "Low"; return 0 ;;
-        *) echo "Enter High, Medium, or Low." >&2 ;;
-    esac
-    ;;
-```
-
-Status validation:
-
-```bash
-status)
-    case "${value,,}" in
-        pending)     echo "Pending"; return 0 ;;
-        in-progress) echo "In-Progress"; return 0 ;;
-        completed)   echo "Completed"; return 0 ;;
-        *) echo "Enter Pending, In-Progress, or Completed." >&2 ;;
-    esac
-    ;;
-```
-
-Dependency input parsing:
-
-```bash
-IFS=',' read -r -a deps <<< "$value"
-```
 
 **What the test checks:**
 
@@ -573,13 +373,6 @@ IFS=',' read -r -a deps <<< "$value"
 - A due date on or after `REF_DATE` is accepted.
 - A project ID must refer to an existing Active project.
 - Dependency IDs must exist; `-` means no dependencies.
-
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/validate_input_test.sh" ./taskman.sh
-```
 
 **Actual terminal output:**
 
@@ -610,7 +403,6 @@ Failed: 0
 - Accepting an existing dependency ID.
 - Accepting the marker for no dependencies.
 
-**Execution note:** The initial run stopped because `TODAY` was unset while the sourced script was running with `set -u`. After defining `TODAY=""` at the beginning of `validate_input_test.sh`, all eight validation checks completed successfully. No change to `taskman.sh` was needed for this test.
 ### 4.8 `is_blocked()` — `is_blocked_test.sh`
 
 **Purpose:** Checks whether a task has dependencies that are not completed. It returns:
@@ -618,17 +410,6 @@ Failed: 0
 - `0` when the task is blocked.
 - `1` when the task is not blocked.
 - `2` when the task ID does not exist.
-
-**Relevant code sections:**
-
-```bash
-while IFS='|' read -r id _ _ _ task_status _ _ task_deps _ ||
-      [ -n "$id" ]; do
-    [ -z "$id" ] && continue
-    status["$id"]="$task_status"
-    deps["$id"]="$task_deps"
-done < "$DATA_DIR/tasks.txt"
-```
 
 ```bash
 if [ -z "${status[$dep]+yes}" ]; then
@@ -646,13 +427,6 @@ fi
 - A pending dependency blocks a task.
 - A missing dependency is treated as blocking.
 - An unknown task ID returns status `2`.
-
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/is_blocked_test.sh" ./taskman.sh
-```
 
 **Actual terminal output:**
 
@@ -680,18 +454,6 @@ No change to `taskman.sh` was needed for this test.
 
 **Purpose:** Checks whether all dependencies of a task are completed before allowing completion.
 
-**Relevant code section:**
-
-```bash
-if [ -z "${status[$dep]+yes}" ]; then
-    printf 'Cannot complete: %s (Status: Missing)\n' "$dep"
-    allowed=1
-elif [ "${status[$dep]}" != "Completed" ]; then
-    printf 'Cannot complete: %s (Status: %s)\n' "$dep" "${status[$dep]}"
-    allowed=1
-fi
-```
-
 **What the test checks:**
 
 - A task can be completed when its dependency is completed.
@@ -700,13 +462,6 @@ fi
 - An unknown task ID returns status `2`.
 
 **Expected behavior:** Return `0` if completion is allowed and `1` if a dependency is unfinished or missing.
-
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/can_complete_test.sh" ./taskman.sh
-```
 
 **Actual terminal output:**
 
@@ -734,27 +489,6 @@ No change to `taskman.sh` was needed for this test.
 
 **Purpose:** Checks whether another task depends on the task being considered for deletion.
 
-**Relevant code sections:**
-
-```bash
-for id in "${order[@]}"; do
-    if [ "$id" = "$task_id" ] || [ -z "${deps[$id]}" ] ||
-       [ "${deps[$id]}" = "-" ]; then
-        continue
-    fi
-
-    IFS=',' read -r -a dep_list <<< "${deps[$id]}"
-    for dep in "${dep_list[@]}"; do
-        if [ "$dep" = "$task_id" ]; then
-            printf 'Dependent task: %s | %s | %s\n' \
-                "$id" "${titles[$id]}" "${status[$id]}"
-            found=1
-            break
-        fi
-    done
-done
-```
-
 **What the test checks:**
 
 - A task used as a dependency cannot be deleted.
@@ -762,13 +496,6 @@ done
 - An unknown task ID returns status `2`.
 
 **Expected behavior:** Return `0` when deletion is allowed and `1` when another task depends on it.
-
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/can_delete_test.sh" ./taskman.sh
-```
 
 **Actual terminal output:**
 
@@ -794,28 +521,6 @@ No change to `taskman.sh` was needed for this test.
 
 **Purpose:** Calculates the next due date for recurring tasks.
 
-**Relevant code sections:**
-
-```bash
-case "$recurrence" in
-    daily)
-        date -u -d "$date_value + 1 day" +%F
-        ;;
-    weekly)
-        date -u -d "$date_value + 7 days" +%F
-        ;;
-    monthly)
-        # Determine the next month and its last valid day.
-        # If the original day does not exist in that month,
-        # use the last day of that month.
-        ...
-        ;;
-    none)
-        printf '%s\n' "$date_value"
-        ;;
-esac
-```
-
 **What the test checks:**
 
 - Daily recurrence adds one day.
@@ -834,13 +539,6 @@ esac
 | `2026-01-31` | monthly | `2026-02-28` |
 | `2024-01-31` | monthly | `2024-02-29` |
 | `2026-01-31` | none | `2026-01-31` |
-
-
-**Command used to run the test:**
-
-```bash
-bash "taskman-test/Phase 1/shift_due_date_test.sh" ./taskman.sh
-```
 
 **Actual terminal output:**
 
@@ -876,30 +574,12 @@ No change to `taskman.sh` was needed for this test.
 
 **Purpose:** Displays the menu repeatedly, accepts a choice, rejects invalid choices, and exits when the user enters `0`.
 
-**Relevant code section:**
-
-```bash
-case "$choice" in
-    0)
-        echo "Goodbye."
-        break
-        ;;
-    [1-9]|1[0-3])
-        echo "Service $choice is not written yet."
-        ;;
-    *)
-        echo "Invalid choice, try again."
-        ;;
-esac
-```
-
 **What the test checks:**
 
 - An invalid choice displays an error message.
 - Entering `0` exits the menu and displays `Goodbye.`.
 
 **Important scope note:** In this version of `taskman.sh`, menu options 1–13 are placeholders. The test checks menu navigation only; it does not test the actual project/task services.
-
 
 ## 5. Current scope and limitations
 
@@ -923,12 +603,3 @@ Those features need their own implementation and tests before the project can be
 | Total checks failed | 0 |
 | Overall result for these Phase 1 checks | PASS |
 
-## 7. Conclusion
-
-The Phase 1 test suite was used to check the core helper functions in the current IFS-based Taskman source. Across the 12 test files, **54 checks passed and 0 failed** in the terminal outputs recorded in this report.
-
-The tests cover date validation and reference-date selection, data-directory initialization, safe file writing, activity logging, ID generation, input validation, dependency blocking and completion/deletion rules, recurring due-date calculation, and basic menu behavior.
-
-The `TODAY=""` adjustment was made in the test setup because `set -u` caused the test process to stop when the variable was unset. Defining it as an empty string allowed the tests to run and exercise the intended code paths. This setup adjustment should be distinguished from a source-code bug fix.
-
-**Scope limitation:** These results confirm only the cases listed in the Phase 1 test files. They do not establish that the full Taskman project is complete or that all project-management services, command-line options, notifications, cron behavior, and end-to-end workflows have been tested. Those areas require their own implementation review and tests.
