@@ -1,5 +1,6 @@
 #!/bin/bash
 set -u
+TODAY=""
 SOURCE_FILE="${1:-./taskman.sh}"
 [ -f "$SOURCE_FILE" ] || { echo "ERROR: taskman.sh not found: $SOURCE_FILE" >&2; exit 1; }
 TEST_ROOT=$(mktemp -d) || exit 1

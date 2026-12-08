@@ -1,5 +1,6 @@
 #!/bin/bash
 set -u
+TODAY=""
 SOURCE_FILE="${1:-./taskman.sh}"
 [ -f "$SOURCE_FILE" ] || { echo "ERROR: taskman.sh not found: $SOURCE_FILE" >&2; exit 1; }
 TEST_ROOT=$(mktemp -d) || exit 1
@@ -42,7 +43,7 @@ OPT_DATE=""
 TODAY="2026-12-09"
 get_reference_date
 eq "Use TODAY when OPT_DATE is empty" "2026-12-09" "$REF_DATE"
-unset TODAY
+TODAY=""
 OPT_DATE=""
 get_reference_date
 eq "Fall back to system date" "$(date +%F)" "$REF_DATE"

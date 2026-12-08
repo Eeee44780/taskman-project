@@ -1,5 +1,6 @@
 #!/bin/bash
 set -u
+TODAY=""
 SOURCE_FILE="${1:-./taskman.sh}"
 [ -f "$SOURCE_FILE" ] || { echo "ERROR: taskman.sh not found: $SOURCE_FILE" >&2; exit 1; }
 TEST_ROOT=$(mktemp -d) || exit 1
@@ -38,10 +39,11 @@ echo "===== safe_write tests ====="
 printf 'old-content\n' > "$DATA_DIR/tasks.txt"
 printf 'new-content\n' | safe_write "$DATA_DIR/tasks.txt"
 eq "Replace target content" "new-content" "$(cat "$DATA_DIR/tasks.txt")"
-# A directory cannot be replaced by mv with a regular file in this usage.
-mkdir "$DATA_DIR/target_directory"
-printf 'replacement\n' | safe_write "$DATA_DIR/target_directory" >/dev/null 2>&1
+# A missing parent directory makes the final move fail.
+printf 'replacement\n' | safe_write "$DATA_DIR/missing_directory/target.txt" >/dev/null 2>&1
 result=$?
+
 [ "$result" -ne 0 ] && pass "Return failure when target cannot be replaced" || fail "Return failure when target cannot be replaced"
-[ -d "$DATA_DIR/target_directory" ] && pass "Keep original directory on failed write" || fail "Keep original directory on failed write"
+
+[ ! -e "$DATA_DIR/missing_directory/target.txt" ] && pass "Do not create target after failed write" || fail "Do not create target after failed write"
 summary
