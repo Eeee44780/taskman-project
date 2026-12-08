@@ -416,16 +416,20 @@ is_blocked() {
     return "$blocked"
 }
 
-# list_tasks VIEW
-# displays tasks according to the selected view
+
+# list_tasks VIEW [PROJECT_FILTER] [STATUS_FILTER]
+# displays tasks according to the selected view and optional filters
+# tasks are sorted by priority, then due date
 # supported views: all, overdue, today, week, blocked
-# use it like: list_tasks overdue
+# use it like: list_tasks all P001 Pending
 list_tasks() {
     local view="$1"
+    local project_filter="${2:-}"
+    local status_filter="${3:-}"
     local id project_id title priority status due_date category
     local dependencies recurrence created_date completed_date
-    local week_end
-    local found=0
+    local priority_order temp_file marker week_end
+    local count=0
 
     case "$view" in
         all|overdue|today|week|blocked)
@@ -437,8 +441,103 @@ list_tasks() {
     esac
 
     week_end=$(date -u -d "$REF_DATE + 7 days" +%F) || return 1
+    temp_file=$(mktemp "$DATA_DIR/.list.XXXXXX") || return 1
 
-    printf '%-6s %-6s %-25s %-10s %-12s %-12s\n' \
+    while IFS='|' read -r id project_id title priority status due_date \
+        category dependencies recurrence created_date completed_date ||
+        [ -n "$id" ]; do
+
+        [ -z "$id" ] && continue
+        [[ -n "$project_filter" && "$project_id" != "$project_filter" ]] && continue
+        [[ -n "$status_filter" && "${status,,}" != "${status_filter,,}" ]] && continue
+
+        case "$view" in
+            all)
+                ;;
+            overdue)
+                [[ "$status" != "Completed" && -n "$due_date" && "$due_date" < "$REF_DATE" ]] || continue
+                ;;
+            today)
+                [[ "$status" != "Completed" && "$due_date" == "$REF_DATE" ]] || continue
+                ;;
+            week)
+                [[ "$status" != "Completed" && -n "$due_date" && "$due_date" > "$REF_DATE" && ! "$due_date" > "$week_end" ]] || continue
+                ;;
+            blocked)
+                is_blocked "$id" >/dev/null 2>&1 || continue
+                ;;
+        esac
+
+        case "${priority,,}" in
+            high) priority_order=1 ;;
+            medium) priority_order=2 ;;
+            low) priority_order=3 ;;
+            *) priority_order=4 ;;
+        esac
+
+        marker=""
+        if [[ "$status" != "Completed" ]] && is_blocked "$id" >/dev/null 2>&1; then
+            marker=" [BLOCKED]"
+        fi
+
+        printf '%s|%s|%s|%s|%s|%s|%s|%s\n' \
+            "$priority_order" "${due_date:-9999-12-31}" \
+            "$id" "$project_id" "$title$marker" "$priority" "$status" "$due_date" \
+            >> "$temp_file" || { rm -f "$temp_file"; return 1; }
+
+        ((count += 1))
+    done < "$DATA_DIR/tasks.txt"
+
+    printf '%-7s %-9s %-30s %-10s %-14s %-12s\n' \
+        "ID" "Project" "Title" "Priority" "Status" "Due Date"
+
+    if (( count == 0 )); then
+        echo "No tasks found."
+    else
+        sort -t '|' -k1,1n -k2,2 "$temp_file" |
+        while IFS='|' read -r priority_order due_date id project_id title priority status _; do
+            printf '%-7s %-9s %-30s %-10s %-14s %-12s\n' \
+                "$id" "$project_id" "$title" "$priority" "$status" "$due_date"
+        done
+    fi
+
+    rm -f "$temp_file"
+    return 0
+}
+
+
+# search_tasks
+# searches tasks by title keyword, category, or priority
+# search is case-insensitive and displays the number of matches
+# use it like: search_tasks
+search_tasks() {
+    local search_type search_value
+    local id project_id title priority status due_date category
+    local dependencies recurrence created_date completed_date
+    local value_lower field_lower count=0
+
+    IFS= read -r -p "Search by (title/category/priority): " search_type || return 1
+    search_type="${search_type,,}"
+
+    case "$search_type" in
+        title|category|priority)
+            ;;
+        *)
+            echo "Invalid search type. Choose title, category, or priority." >&2
+            return 1
+            ;;
+    esac
+
+    IFS= read -r -p "Enter search value: " search_value || return 1
+
+    if [[ -z "$search_value" ]]; then
+        echo "Search value cannot be empty." >&2
+        return 1
+    fi
+
+    value_lower="${search_value,,}"
+
+    printf '%-7s %-9s %-30s %-10s %-14s %-12s\n' \
         "ID" "Project" "Title" "Priority" "Status" "Due Date"
 
     while IFS='|' read -r id project_id title priority status due_date \
@@ -447,53 +546,23 @@ list_tasks() {
 
         [ -z "$id" ] && continue
 
-        case "$view" in
-            all)
-                found=1
-                ;;
-            overdue)
-                if [[ "$status" != "Completed" &&
-                      -n "$due_date" &&
-                      "$due_date" < "$REF_DATE" ]]; then
-                    found=1
-                else
-                    found=0
-                fi
-                ;;
-            today)
-                if [[ "$status" != "Completed" &&
-                      "$due_date" == "$REF_DATE" ]]; then
-                    found=1
-                else
-                    found=0
-                fi
-                ;;
-            week)
-                if [[ "$status" != "Completed" &&
-                      -n "$due_date" &&
-                      "$due_date" > "$REF_DATE" &&
-                      "$due_date" < "$week_end" ||
-                      "$status" != "Completed" &&
-                      "$due_date" == "$week_end" ]]; then
-                    found=1
-                else
-                    found=0
-                fi
-                ;;
-            blocked)
-                found=0
-                if is_blocked "$id" >/dev/null; then
-                    found=1
-                fi
-                ;;
+        case "$search_type" in
+            title) field_lower="${title,,}" ;;
+            category) field_lower="${category,,}" ;;
+            priority) field_lower="${priority,,}" ;;
         esac
 
-        if [[ "$found" == "1" ]]; then
-            printf '%-6s %-6s %-25s %-10s %-12s %-12s\n' \
+        if [[ "$field_lower" == *"$value_lower"* ]]; then
+            printf '%-7s %-9s %-30s %-10s %-14s %-12s\n' \
                 "$id" "$project_id" "$title" "$priority" "$status" "$due_date"
+            ((count += 1))
         fi
     done < "$DATA_DIR/tasks.txt"
+
+    echo "Matching tasks: $count"
+    return 0
 }
+
 
 # can_complete TASK_ID
 # checks whether all dependencies of a task are completed
@@ -630,6 +699,8 @@ main_menu() {
     local list_view=""
     local cli_mode=0
     local OPTIND=1
+    local project_filter=""
+    local status_filter=""
 
     if [ "$#" -gt 0 ]; then
         cli_mode=1
@@ -755,7 +826,15 @@ main_menu() {
                 echo "Goodbye."
                 break
                 ;;
-            [1-9]|1[0-3])
+                        6)
+                IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
+                IFS= read -r -p "Status (Pending/In-Progress/Completed, or Enter for all): " status_filter || break
+                list_tasks all "$project_filter" "$status_filter"
+                ;;
+            7)
+                search_tasks
+                ;;
+            [1-5]|8|9|1[0-3])
                 echo "Service $choice is not written yet."
                 ;;
             *)
