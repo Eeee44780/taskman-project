@@ -23,6 +23,7 @@
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
 DATA_DIR="$SCRIPT_DIR/data"
 OPT_DATE=""
+TODAY=""
 
 # is_valid_date DATE
 # returns 0 if date is written as YYYY-MM-DD and is a real calendar date
@@ -51,6 +52,33 @@ get_reference_date() {
         exit 2
     fi
     REF_DATE="$candidate"
+}
+
+
+
+# usage
+# displays command-line usage and available options
+usage() {
+    cat << EOF
+Usage: ./taskman.sh [OPTIONS]
+
+Options:
+  -h          Display this help message
+  -f DIR      Set the data directory
+  -t DATE     Set the reference date (YYYY-MM-DD)
+  -l TYPE     List tasks by type
+  -R          Display reports
+  -n          Generate notifications
+EOF
+}
+
+# usage_error
+# displays an error message and usage instructions
+# exits with status 1
+usage_error() {
+    echo "Error: $1" >&2
+    usage >&2
+    exit 1
 }
 
 # init_data_dir
@@ -388,6 +416,85 @@ is_blocked() {
     return "$blocked"
 }
 
+# list_tasks VIEW
+# displays tasks according to the selected view
+# supported views: all, overdue, today, week, blocked
+# use it like: list_tasks overdue
+list_tasks() {
+    local view="$1"
+    local id project_id title priority status due_date category
+    local dependencies recurrence created_date completed_date
+    local week_end
+    local found=0
+
+    case "$view" in
+        all|overdue|today|week|blocked)
+            ;;
+        *)
+            echo "Error: invalid list view '$view'." >&2
+            return 2
+            ;;
+    esac
+
+    week_end=$(date -u -d "$REF_DATE + 7 days" +%F) || return 1
+
+    printf '%-6s %-6s %-25s %-10s %-12s %-12s\n' \
+        "ID" "Project" "Title" "Priority" "Status" "Due Date"
+
+    while IFS='|' read -r id project_id title priority status due_date \
+        category dependencies recurrence created_date completed_date ||
+        [ -n "$id" ]; do
+
+        [ -z "$id" ] && continue
+
+        case "$view" in
+            all)
+                found=1
+                ;;
+            overdue)
+                if [[ "$status" != "Completed" &&
+                      -n "$due_date" &&
+                      "$due_date" < "$REF_DATE" ]]; then
+                    found=1
+                else
+                    found=0
+                fi
+                ;;
+            today)
+                if [[ "$status" != "Completed" &&
+                      "$due_date" == "$REF_DATE" ]]; then
+                    found=1
+                else
+                    found=0
+                fi
+                ;;
+            week)
+                if [[ "$status" != "Completed" &&
+                      -n "$due_date" &&
+                      "$due_date" > "$REF_DATE" &&
+                      "$due_date" < "$week_end" ||
+                      "$status" != "Completed" &&
+                      "$due_date" == "$week_end" ]]; then
+                    found=1
+                else
+                    found=0
+                fi
+                ;;
+            blocked)
+                found=0
+                if is_blocked "$id" >/dev/null; then
+                    found=1
+                fi
+                ;;
+        esac
+
+        if [[ "$found" == "1" ]]; then
+            printf '%-6s %-6s %-25s %-10s %-12s %-12s\n' \
+                "$id" "$project_id" "$title" "$priority" "$status" "$due_date"
+        fi
+    done < "$DATA_DIR/tasks.txt"
+}
+
 # can_complete TASK_ID
 # checks whether all dependencies of a task are completed
 # returns 0 if the task can be completed and 1 otherwise
@@ -519,6 +626,117 @@ shift_due_date() {
 # services 1-13 are placeholders until their functions are written
 main_menu() {
     local choice
+    local action=""
+    local list_view=""
+    local cli_mode=0
+    local OPTIND=1
+
+    if [ "$#" -gt 0 ]; then
+        cli_mode=1
+
+        while getopts ":hf:t:l:Rn" opt; do
+            case "$opt" in
+                h)
+                    if [ "$#" -ne 1 ]; then
+                        echo "Error: -h must be used alone." >&2
+                        return 1
+                    fi
+
+                    echo "Usage: ./taskman.sh [-f DIR] [-t DATE] ACTION"
+                    echo "  -h          Show this help message"
+                    echo "  -f DIR      Set data directory"
+                    echo "  -t DATE     Set reference date"
+                    echo "  -l VIEW     List tasks: all, overdue, today, week, blocked"
+                    echo "  -R          Show project progress report"
+                    echo "  -n          Run notification mode"
+                    return 0
+                    ;;
+                f)
+                    DATA_DIR="$OPTARG"
+                    ;;
+                t)
+                    OPT_DATE="$OPTARG"
+                    ;;
+                l)
+    if [ -n "$action" ]; then
+        echo "Error: only one action is allowed." >&2
+        return 1
+    fi
+    action="list"
+    list_view="$OPTARG"
+    ;;
+                R)
+                    if [ -n "$action" ]; then
+                        echo "Error: only one action is allowed." >&2
+                        return 1
+                    fi
+                    action="report"
+                    ;;
+                n)
+                    if [ -n "$action" ]; then
+                        echo "Error: only one action is allowed." >&2
+                        return 1
+                    fi
+                    action="notify"
+                    ;;
+                :)
+                    echo "Error: option -$OPTARG requires an argument." >&2
+                    return 1
+                    ;;
+                \?)
+                    echo "Error: unknown option -$OPTARG." >&2
+                    return 1
+                    ;;
+            esac
+        done
+
+        shift $((OPTIND - 1))
+
+        if [ "$#" -ne 0 ] || [ -z "$action" ]; then
+            echo "Error: exactly one action is required." >&2
+            return 1
+        fi
+
+        if [ "$action" = "list" ]; then
+            case "$list_view" in
+                all|overdue|today|week|blocked)
+                    ;;
+                *)
+                    echo "Error: invalid list view '$list_view'." >&2
+                    return 2
+                    ;;
+            esac
+        fi
+    fi
+
+    get_reference_date || return $?
+
+    init_data_dir || {
+        echo "Error: could not initialize data directory." >&2
+        return 1
+    }
+
+
+
+    if [ "$cli_mode" -eq 1 ]; then
+        case "$action" in
+            list)
+                list_tasks "$list_view"
+                return $?
+                ;;
+            report)
+                echo "Project progress report is not implemented yet." >&2
+                return 1
+                ;;
+            notify)
+                echo "Notification mode is not implemented yet." >&2
+                return 1
+                ;;
+        esac
+    fi
+
+
+
 
     while true; do
         echo "           Task & Project Manager"
@@ -547,9 +765,5 @@ main_menu() {
     done
 }
 
-get_reference_date
-init_data_dir || {
-    echo "Error: could not initialize data directory." >&2
-    exit 1
-}
-main_menu
+
+main_menu "$@"
