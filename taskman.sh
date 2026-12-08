@@ -1,9 +1,9 @@
 #!/bin/bash
 
-# taskman.sh - Task & Project Manager (Linux Lab project)
+# taskman.sh - task & project manager (linux lab project)
 
-# A terminal-based manager for projects and tasks. Data is stored in
-# plain text files; fields are separated by the pipe character "|".
+# a terminal-based manager for projects and tasks, data is stored in
+# plain text files and fields are separated by the pipe character "|"
 
 # tasks.txt fields:
 #   1 TASK_ID      2 PROJECT_ID    3 TITLE         4 PRIORITY
@@ -14,29 +14,28 @@
 #   1 PROJECT_ID   2 NAME          3 OWNER         4 CREATED_DATE
 #   5 STATUS
 
-# Without options the script shows an interactive menu.
-# With options (-h -f -t -l -R -n) it performs one read-only action.
+# without options the script shows an interactive menu
+# with options (-h -f -t -l -R -n) it performs one read-only action
 
-# Paths
-# SCRIPT_DIR is the folder that contains this script.
-# DATA_DIR holds all data files.
+# paths
+# script_dir is the folder that contains this script
+# data_dir holds all data files
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
 DATA_DIR="$SCRIPT_DIR/data"
 OPT_DATE=""
 
-
 # is_valid_date DATE
-# Returns 0 if DATE is written as YYYY-MM-DD and is a real calendar date
+# returns 0 if date is written as YYYY-MM-DD and is a real calendar date
+# date -u avoids problems in time zones where dst starts at midnight
 is_valid_date() {
     local date_value="$1"
     [[ "$date_value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
-    [ "$(date -d "$date_value" +%F 2>/dev/null)" = "$date_value" ]
+    [ "$(date -u -d "$date_value" +%F 2>/dev/null)" = "$date_value" ]
 }
 
-
 # get_reference_date
-# Sets REF_DATE using the -t option, TODAY variable, or system date.
-# An invalid date stops the script with an error.
+# sets REF_DATE using the -t option, today variable, or system date
+# an invalid date stops the script with an error
 get_reference_date() {
     local candidate
     if [ -n "$OPT_DATE" ]; then
@@ -54,11 +53,9 @@ get_reference_date() {
     REF_DATE="$candidate"
 }
 
-
-
 # init_data_dir
-# Creates the data directory and any missing data files.
-# Existing files are left untouched.
+# creates the data directory and any missing data files
+# existing files are left untouched
 init_data_dir() {
     mkdir -p "$DATA_DIR" || return 1
     local file
@@ -69,12 +66,11 @@ init_data_dir() {
     return 0
 }
 
-
 # safe_write TARGET_FILE
-# Writes new data to a temporary file inside DATA_DIR.
-# Replaces the original only if writing succeeds.
-# Data processing must succeed before calling this function.
-# Use it like: safe_write "$DATA_DIR/tasks.txt" < "$temp_file"
+# writes new data to a temporary file inside DATA_DIR
+# replaces the original only if writing succeeds
+# data processing must succeed before calling this function
+# use it like: safe_write "$DATA_DIR/tasks.txt" < "$temp_file"
 safe_write() {
     local target_file="$1"
     local temp_file
@@ -84,6 +80,14 @@ safe_write() {
         return 1
     fi
 
+    # mktemp creates files with mode 600, so copy the old permissions
+    if [ -e "$target_file" ]; then
+        chmod --reference="$target_file" "$temp_file" 2>/dev/null ||
+            chmod 644 "$temp_file"
+    else
+        chmod 644 "$temp_file"
+    fi
+
     if ! mv -f -- "$temp_file" "$target_file"; then
         rm -f "$temp_file"
         return 1
@@ -91,12 +95,9 @@ safe_write() {
     return 0
 }
 
-
-
 # log_activity ACTION ID DETAILS
-# Adds a timestamped record of a successful operation to activity.log.
-# Use it like: log_activity ADD_TASK T001 "Task added"
-
+# adds a timestamped record of a successful operation to activity.log
+# use it like: log_activity ADD_TASK T001 "Task added"
 log_activity() {
     local action="$1"
     local id="$2"
@@ -111,22 +112,25 @@ log_activity() {
     return 0
 }
 
-
 # next_id KIND
-# KIND is "project" or "task"
-# Reads counters.txt, increases the right counter, and saves both counters
-# Checks existing IDs to avoid reusing an ID
-# Use it like: new_id=$(next_id task)
-
+# kind is "project" or "task"
+# reads counters.txt, increases the right counter, and saves both counters
+# checks existing ids to avoid reusing an id
+# use it like: new_id=$(next_id task)
 next_id() {
     local kind="$1"
     local counter_file="$DATA_DIR/counters.txt"
-    local last_project last_task
-    local max_project max_task
+    local last_project=0 last_task=0
+    local max_project=0 max_task=0
+    local key value id number
     local new_number prefix
-    local temp_file
-    last_project=$(awk -F= '$1=="LAST_PROJECT" {value=$2} END {print value}' "$counter_file")
-    last_task=$(awk -F= '$1=="LAST_TASK" {value=$2} END {print value}' "$counter_file")
+
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        case "$key" in
+            LAST_PROJECT) last_project="$value" ;;
+            LAST_TASK) last_task="$value" ;;
+        esac
+    done < "$counter_file"
     last_project="${last_project:-0}"
     last_task="${last_task:-0}"
     [[ "$last_project" =~ ^[0-9]+$ ]] || return 1
@@ -134,20 +138,18 @@ next_id() {
     last_project=$((10#$last_project))
     last_task=$((10#$last_task))
 
-    max_project=$(awk -F'|' '
-        substr($1,1,1) == "P" {
-            number = substr($1,2) + 0
-            if (number > max) max = number
-        }
-        END {print max+0}
-    ' "$DATA_DIR/projects.txt") || return 1
-    max_task=$(awk -F'|' '
-        substr($1,1,1) == "T" {
-            number = substr($1,2) + 0
-            if (number > max) max = number
-        }
-        END {print max+0}
-    ' "$DATA_DIR/tasks.txt") || return 1
+    while IFS='|' read -r id _ || [ -n "$id" ]; do
+        if [[ "$id" =~ ^P([0-9]+)$ ]]; then
+            number=$((10#${BASH_REMATCH[1]}))
+            (( number > max_project )) && max_project=$number
+        fi
+    done < "$DATA_DIR/projects.txt"
+    while IFS='|' read -r id _ || [ -n "$id" ]; do
+        if [[ "$id" =~ ^T([0-9]+)$ ]]; then
+            number=$((10#${BASH_REMATCH[1]}))
+            (( number > max_task )) && max_task=$number
+        fi
+    done < "$DATA_DIR/tasks.txt"
     (( last_project < max_project )) && last_project=$max_project
     (( last_task < max_task )) && last_task=$max_task
     case "$kind" in
@@ -167,29 +169,20 @@ next_id() {
             ;;
     esac
 
-    temp_file=$(mktemp "$DATA_DIR/.tmp.XXXXXX") || return 1
-    if ! printf 'LAST_PROJECT=%s\nLAST_TASK=%s\n' \
-        "$last_project" "$last_task" > "$temp_file"; then
-        rm -f "$temp_file"
-        return 1
-    fi
-    if ! mv -f -- "$temp_file" "$counter_file"; then
-        rm -f "$temp_file"
-        return 1
-    fi
+    printf 'LAST_PROJECT=%s\nLAST_TASK=%s\n' \
+        "$last_project" "$last_task" | safe_write "$counter_file" || return 1
     printf '%s%03d\n' "$prefix" "$new_number"
 }
 
-
-
 # validate_input FIELD
-# Checks user input and asks again until a valid value is entered.
-# Use it like: priority=$(validate_input priority)
+# checks user input and asks again until a valid value is entered
+# use it like: priority=$(validate_input priority)
 validate_input() {
     local field="$1"
     local value
     local dep
     local found
+    local id project_status
     local -a deps
     local -A seen
     while true; do
@@ -198,7 +191,7 @@ validate_input() {
         fi
 
         case "$field" in
-            title|project_name|category|owner)
+            title|project_name)
                 if [[ -n "$value" &&
                       "$value" != *"|"* &&
                       "$value" =~ [^[:space:]] ]]; then
@@ -206,6 +199,14 @@ validate_input() {
                     return 0
                 fi
                 echo "Input must not be empty or contain |." >&2
+                ;;
+
+            category|owner)
+                if [[ "$value" =~ ^[[:alpha:]]+$ ]]; then
+                    printf '%s\n' "$value"
+                    return 0
+                fi
+                echo "Enter one word, letters only." >&2
                 ;;
 
             priority)
@@ -289,15 +290,19 @@ validate_input() {
                 ;;
 
             project_id)
-                found=$(awk -F'|' -v id="$value" '
-                    $1 == id && $5 == "Active" {found=1}
-                    END {print found+0}
-                ' "$DATA_DIR/projects.txt")
+                found=0
+                while IFS='|' read -r id _ _ _ project_status _ ||
+                      [ -n "$id" ]; do
+                    if [[ "$id" == "$value" && "$project_status" == "Active" ]]; then
+                        found=1
+                        break
+                    fi
+                done < "$DATA_DIR/projects.txt"
                 if [[ "$found" == "1" ]]; then
                     printf '%s\n' "$value"
                     return 0
                 fi
-		echo "Project must exist and be Active." >&2
+                echo "Project must exist and be Active." >&2
                 ;;
 
             dependencies)
@@ -320,13 +325,15 @@ validate_input() {
                     fi
 
                     seen[$dep]=1
-                    if ! awk -F'|' -v id="$dep" '
-                        $1 == id {found=1}
-                        END {exit !found}
-                    ' "$DATA_DIR/tasks.txt"; then
-                        found=0
-                        break
-                    fi
+                    # the id must exist in tasks.txt
+                    found=0
+                    while IFS='|' read -r id _ || [ -n "$id" ]; do
+                        if [[ "$id" == "$dep" ]]; then
+                            found=1
+                            break
+                        fi
+                    done < "$DATA_DIR/tasks.txt"
+                    [[ "$found" == "1" ]] || break
                 done
 
                 if [[ "$found" == "1" ]]; then
@@ -344,141 +351,125 @@ validate_input() {
     done
 }
 
-
 # is_blocked TASK_ID
-# Checks whether a task has unfinished dependencies
-# Returns 0 if blocked and 1 if not blocked
-# Displays the IDs and statuses of blocking tasks
-# Use it like: is_blocked T003
+# checks whether a task has unfinished dependencies
+# returns 0 if blocked and 1 if not blocked
+# displays the ids and statuses of blocking tasks
+# use it like: is_blocked T003
 is_blocked() {
     local task_id="$1"
+    local id task_status task_deps dep blocked=1
+    local -A status deps
+    local -a dep_list
 
-    awk -F'|' -v target="$task_id" '
-        {
-            status[$1]=$5
-            deps[$1]=$8
-        }
-        END {
-            if (!(target in status))
-                exit 2
+    while IFS='|' read -r id _ _ _ task_status _ _ task_deps _ ||
+          [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        status["$id"]="$task_status"
+        deps["$id"]="$task_deps"
+    done < "$DATA_DIR/tasks.txt"
 
-            if (status[target] == "Completed" ||
-                deps[target] == "" ||
-                deps[target] == "-")
-                exit 1
+    [ -z "${status[$task_id]+yes}" ] && return 2
+    [ "${status[$task_id]}" = "Completed" ] && return 1
+    if [ -z "${deps[$task_id]}" ] || [ "${deps[$task_id]}" = "-" ]; then
+        return 1
+    fi
 
-            count=split(deps[target], ids, ",")
+    IFS=',' read -r -a dep_list <<< "${deps[$task_id]}"
+    for dep in "${dep_list[@]}"; do
+        if [ -z "${status[$dep]+yes}" ]; then
+            printf 'Blocking task: %s (Status: Missing)\n' "$dep"
             blocked=0
-            for (i=1; i<=count; i++) {
-                if (!(ids[i] in status) || status[ids[i]] != "Completed") {
-                    printf "Blocking task: %s (Status: %s)\n",
-                        ids[i],
-                        (ids[i] in status ? status[ids[i]] : "Missing")
-                    blocked=1
-                }
-            }
-
-            if (blocked)
-                exit 0
-
-            exit 1
-        }
-    ' "$DATA_DIR/tasks.txt"
+        elif [ "${status[$dep]}" != "Completed" ]; then
+            printf 'Blocking task: %s (Status: %s)\n' "$dep" "${status[$dep]}"
+            blocked=0
+        fi
+    done
+    return "$blocked"
 }
-
 
 # can_complete TASK_ID
-# Checks whether all dependencies of a task are completed
-# Returns 0 if the task can be completed and 1 otherwise
-# Displays all unfinished dependencies and their statuses
-# Use it like: can_complete T003
+# checks whether all dependencies of a task are completed
+# returns 0 if the task can be completed and 1 otherwise
+# displays all unfinished dependencies and their statuses
+# use it like: can_complete T003
 can_complete() {
     local task_id="$1"
-    awk -F'|' -v target="$task_id" '
-        {
-            status[$1]=$5
-            deps[$1]=$8
-        }
+    local id task_status task_deps dep allowed=0
+    local -A status deps
+    local -a dep_list
 
-        END {
-            if (!(target in status))
-                exit 2
+    while IFS='|' read -r id _ _ _ task_status _ _ task_deps _ ||
+          [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        status["$id"]="$task_status"
+        deps["$id"]="$task_deps"
+    done < "$DATA_DIR/tasks.txt"
 
-            if (deps[target] == "" || deps[target] == "-")
-                exit 0
-            count=split(deps[target], ids, ",")
+    [ -z "${status[$task_id]+yes}" ] && return 2
+    if [ -z "${deps[$task_id]}" ] || [ "${deps[$task_id]}" = "-" ]; then
+        return 0
+    fi
+
+    IFS=',' read -r -a dep_list <<< "${deps[$task_id]}"
+    for dep in "${dep_list[@]}"; do
+        if [ -z "${status[$dep]+yes}" ]; then
+            printf 'Cannot complete: %s (Status: Missing)\n' "$dep"
             allowed=1
-            for (i=1; i<=count; i++) {
-                if (!(ids[i] in status) || status[ids[i]] != "Completed") {
-                    printf "Cannot complete: %s (Status: %s)\n",
-                        ids[i],
-                        (ids[i] in status ? status[ids[i]] : "Missing")
-                    allowed=0
-                }
-            }
-
-            if (allowed)
-                exit 0
-            exit 1
-        }
-    ' "$DATA_DIR/tasks.txt"
+        elif [ "${status[$dep]}" != "Completed" ]; then
+            printf 'Cannot complete: %s (Status: %s)\n' "$dep" "${status[$dep]}"
+            allowed=1
+        fi
+    done
+    return "$allowed"
 }
-
 
 # can_delete TASK_ID
-# Checks whether another task depends on the given task
-# Returns 0 if the task can be deleted and 1 otherwise
-# Displays all dependent tasks and their statuses
-# Use it like: can_delete T001
+# checks whether another task depends on the given task
+# returns 0 if the task can be deleted and 1 otherwise
+# displays all dependent tasks and their statuses
+# use it like: can_delete T001
 can_delete() {
     local task_id="$1"
+    local id title task_status task_deps dep found=0
+    local -A status titles deps
+    local -a order dep_list
 
-    awk -F'|' -v target="$task_id" '
-        {
-            status[$1]=$5
-            title[$1]=$3
-            deps[$1]=$8
-            exists[$1]=1
-        }
+    while IFS='|' read -r id _ title _ task_status _ _ task_deps _ ||
+          [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        status["$id"]="$task_status"
+        titles["$id"]="$title"
+        deps["$id"]="$task_deps"
+        order+=("$id")
+    done < "$DATA_DIR/tasks.txt"
 
-        END {
-            if (!(target in exists))
-                exit 2
+    [ -z "${status[$task_id]+yes}" ] && return 2
 
-            found=0
-            for (id in exists) {
-                if (id == target ||
-                    deps[id] == "" ||
-                    deps[id] == "-")
-                    continue
+    for id in "${order[@]}"; do
+        if [ "$id" = "$task_id" ] || [ -z "${deps[$id]}" ] ||
+           [ "${deps[$id]}" = "-" ]; then
+            continue
+        fi
 
-                count=split(deps[id], ids, ",")
-
-                for (i=1; i<=count; i++) {
-                    if (ids[i] == target) {
-                        printf "Dependent task: %s | %s | %s\n",
-                            id, title[id], status[id]
-                        found=1
-                        break
-                    }
-                }
-            }
-
-            if (found)
-                exit 1
-
-            exit 0
-        }
-    ' "$DATA_DIR/tasks.txt"
+        IFS=',' read -r -a dep_list <<< "${deps[$id]}"
+        for dep in "${dep_list[@]}"; do
+            if [ "$dep" = "$task_id" ]; then
+                printf 'Dependent task: %s | %s | %s\n' \
+                    "$id" "${titles[$id]}" "${status[$id]}"
+                found=1
+                break
+            fi
+        done
+    done
+    return "$found"
 }
 
-
 # shift_due_date DATE RECURRENCE
-# Moves a due date forward by one recurrence period
-# Supports daily, weekly, monthly, and none
-# Adjusts monthly dates to the last valid day of the month
-# Use it like: shift_due_date 2026-01-31 monthly
-
+# moves a due date forward by one recurrence period
+# supports daily, weekly, monthly, and none
+# adjusts monthly dates to the last valid day of the month
+# use it like: shift_due_date 2026-01-31 monthly
 shift_due_date() {
     local date_value="$1"
     local recurrence="${2,,}"
@@ -487,21 +478,21 @@ shift_due_date() {
     is_valid_date "$date_value" || return 1
     case "$recurrence" in
         daily)
-            date -d "$date_value + 1 day" +%F
+            date -u -d "$date_value + 1 day" +%F
             ;;
 
         weekly)
-            date -d "$date_value + 7 days" +%F
+            date -u -d "$date_value + 7 days" +%F
             ;;
 
         monthly)
-            day=$(date -d "$date_value" +%d) || return 1
+            day=$(date -u -d "$date_value" +%d) || return 1
 
-            first_day=$(date -d "$date_value" +%Y-%m-01) || return 1
+            first_day=$(date -u -d "$date_value" +%Y-%m-01) || return 1
 
-            next_month=$(date -d "$first_day + 1 month" +%F) || return 1
+            next_month=$(date -u -d "$first_day + 1 month" +%F) || return 1
 
-            last_day=$(date -d "$next_month + 1 month - 1 day" +%d) || return 1
+            last_day=$(date -u -d "$next_month + 1 month - 1 day" +%d) || return 1
 
             if (( 10#$day > 10#$last_day )); then
                 day="$last_day"
@@ -522,12 +513,10 @@ shift_due_date() {
     esac
 }
 
-
 # main_menu
-# Shows the service menu in a loop and reads the user's choice
-# Choice 0 exits; invalid choices ask the user to try again
-# Services 1-13 are placeholders until their functions are written
-
+# shows the service menu in a loop and reads the user's choice
+# choice 0 exits, invalid choices ask the user to try again
+# services 1-13 are placeholders until their functions are written
 main_menu() {
     local choice
 
@@ -557,7 +546,6 @@ main_menu() {
         esac
     done
 }
-
 
 get_reference_date
 init_data_dir || {
