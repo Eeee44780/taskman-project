@@ -844,5 +844,20 @@ main_menu() {
     done
 }
 
+# date_diff_days TARGET_DATE REF_DATE
+# prints (TARGET_DATE - REF_DATE) in whole days
+date_diff_days() {
+    local target_date="$1"
+    local ref_date="$2"
+    local target_sec ref_sec
+
+    is_valid_date "$target_date" || return 1
+    is_valid_date "$ref_date" || return 1
+
+    target_sec=$(date -u -d "$target_date" +%s) || return 1
+    ref_sec=$(date -u -d "$ref_date" +%s) || return 1
+
+    printf '%d\n' $(( (target_sec - ref_sec) / 86400 ))
+}
 
 main_menu "$@"
