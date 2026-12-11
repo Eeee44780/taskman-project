@@ -563,6 +563,66 @@ search_tasks() {
     return 0
 }
 
+# deadline_view
+# service 8: shows non-completed tasks grouped into Overdue, Due Today, and Next 7 Days
+deadline_view() {
+    local ref_sec week_sec
+    local records
+
+    if [ ! -f "$DATA_DIR/tasks.txt" ]; then
+        echo "No tasks found."
+        return 0
+    fi
+
+    ref_sec=$(date -u -d "$REF_DATE" +%s) || return 1
+    week_sec=$(date -u -d "$REF_DATE + 7 days" +%s) || return 1
+
+    # Output format per matched task: GROUP|DUE_DATE|DIFF_DAYS|ID|PROJECT_ID|PRIORITY|TITLE
+    # GROUP: 1 = Overdue, 2 = Due Today, 3 = Next 7 Days
+    records=$(awk -F'|' -v rsec="$ref_sec" -v wsec="$week_sec" '
+        function to_sec(d,    cmd, line, out) {
+            if (d !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) return -1
+            cmd = "date -u -d \"" d "\" +%s"
+            if ((cmd | getline line) <= 0) {
+                close(cmd)
+                return -1
+            }
+            close(cmd)
+            return line + 0
+        }
+        NF >= 6 && $5 != "Completed" {
+            dsec = to_sec($6)
+            if (dsec < 0) next
+            diff = int((dsec - rsec) / 86400)
+            if (dsec < rsec) {
+                printf "1|%s|%d|%s|%s|%s|%s\n", $6, -diff, $1, $2, $4, $3
+            } else if (dsec == rsec) {
+                printf "2|%s|0|%s|%s|%s|%s\n", $6, $1, $2, $4, $3
+            } else if (dsec <= wsec) {
+                printf "3|%s|%d|%s|%s|%s|%s\n", $6, diff, $1, $2, $4, $3
+            }
+        }
+    ' "$DATA_DIR/tasks.txt" | sort -t'|' -k1,1n -k2,2 -k4,4)
+
+    printf '\n=== Overdue ===\n'
+    printf '%s\n' "$records" | awk -F'|' '$1 == 1 {
+        printf "%-7s %-9s %-12s %-8s %s (%s day(s) overdue)\n", $4, $5, $2, $6, $7, $3
+        c++
+    } END { if (c == 0) print "None." }'
+
+    printf '\n=== Due Today ===\n'
+    printf '%s\n' "$records" | awk -F'|' '$1 == 2 {
+        printf "%-7s %-9s %-12s %-8s %s\n", $4, $5, $2, $6, $7
+        c++
+    } END { if (c == 0) print "None." }'
+
+    printf '\n=== Due in Next 7 Days ===\n'
+    printf '%s\n' "$records" | awk -F'|' '$1 == 3 {
+        printf "%-7s %-9s %-12s %-8s %s (%s day(s) left)\n", $4, $5, $2, $6, $7, $3
+        c++
+    } END { if (c == 0) print "None." }'
+}
+
 
 # can_complete TASK_ID
 # checks whether all dependencies of a task are completed
@@ -826,7 +886,7 @@ main_menu() {
                 echo "Goodbye."
                 break
                 ;;
-                        6)
+            6)
                 IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
                 IFS= read -r -p "Status (Pending/In-Progress/Completed, or Enter for all): " status_filter || break
                 list_tasks all "$project_filter" "$status_filter"
@@ -837,6 +897,12 @@ main_menu() {
             [1-5]|8|9|1[0-3])
                 echo "Service $choice is not written yet."
                 ;;
+	    8)
+		deadline_view
+		;;
+	    9|1[0-3])
+		echo "Service $choice is not written yet"
+		;;
             *)
                 echo "Invalid choice, try again."
                 ;;
