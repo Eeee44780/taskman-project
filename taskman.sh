@@ -860,4 +860,42 @@ date_diff_days() {
     printf '%d\n' $(( (target_sec - ref_sec) / 86400 ))
 }
 
+# can_archive_project PROJECT_ID
+# returns 0 if project exists, is Active, and has no non-completed tasks
+# returns 1 otherwise and prints a reason to stderr
+can_archive_project() {
+    local target_id="$1"
+    local id name owner created_date pstatus
+    local tid tpid title priority tstatus
+    local found=0 has_open=0
+
+    while IFS='|' read -r id name owner created_date pstatus || [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        if [ "$id" = "$target_id" ]; then
+            found=1
+            if [ "$pstatus" = "Archived" ]; then
+                printf 'Error: project %s is already Archived.\n' "$target_id" >&2
+                return 1
+            fi
+            break
+        fi
+    done < "$DATA_DIR/projects.txt"
+
+    if [ "$found" -eq 0 ]; then
+        printf 'Error: project %s not found.\n' "$target_id" >&2
+        return 1
+    fi
+
+    while IFS='|' read -r tid tpid title priority tstatus _ || [ -n "$tid" ]; do
+        [ -z "$tid" ] && continue
+        if [ "$tpid" = "$target_id" ] && [ "$tstatus" != "Completed" ]; then
+            printf 'Refused: project %s has non-completed task %s (%s).\n' \
+                "$target_id" "$tid" "$tstatus" >&2
+            has_open=1
+        fi
+    done < "$DATA_DIR/tasks.txt"
+
+    [ "$has_open" -eq 0 ]
+}
+
 main_menu "$@"
