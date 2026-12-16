@@ -1192,6 +1192,69 @@ progress_report() {
     done < "$DATA_DIR/projects.txt"
 }
 
+# statistics_summary
+# service 11: totals by status, priority and category, the overall
+# completion percentage, the number of tasks completed in the last 7
+# days, and how many completed tasks were on time or late.
+# "Last 7 days" means COMPLETED_DATE from REF_DATE minus 7 days up to
+# and including REF_DATE.
+statistics_summary() {
+    local week_start
+
+    if [ ! -s "$DATA_DIR/tasks.txt" ]; then
+        echo "No tasks found."
+        return 0
+    fi
+
+    week_start=$(date -u -d "$REF_DATE - 7 days" +%F) || return 1
+
+    awk -F'|' -v ref="$REF_DATE" -v week_start="$week_start" '
+        NF >= 11 {
+            total++
+            status[$5]++
+            priority[$4]++
+            category[$7]++
+            if ($5 == "Completed") {
+                done++
+                # dates are YYYY-MM-DD, so comparing them as text works
+                if ($11 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) {
+                    if ($11 >= week_start && $11 <= ref) recent++
+                    if ($11 <= $6) on_time++
+                    else           late++
+                }
+            }
+        }
+        END {
+            printf "=== Statistics Summary (%s) ===\n", ref
+            printf "\nTotal tasks: %d\n", total
+
+            printf "\nBy status:\n"
+            printf "  %-12s %d\n", "Pending",     status["Pending"] + 0
+            printf "  %-12s %d\n", "In-Progress", status["In-Progress"] + 0
+            printf "  %-12s %d\n", "Completed",   status["Completed"] + 0
+
+            printf "\nBy priority:\n"
+            printf "  %-12s %d\n", "High",   priority["High"] + 0
+            printf "  %-12s %d\n", "Medium", priority["Medium"] + 0
+            printf "  %-12s %d\n", "Low",    priority["Low"] + 0
+
+            printf "\nOverall completion: %d%% (%d of %d)\n", \
+                (total > 0 ? int(done * 100 / total) : 0), done, total
+            printf "Completed in the last 7 days: %d\n", recent + 0
+            printf "Completed on time: %d\n", on_time + 0
+            printf "Completed late: %d\n", late + 0
+
+            # categories are free text, so sort them; flush first so the
+            # lines above appear before the sorted ones
+            printf "\nBy category:\n"
+            fflush()
+            for (c in category)
+                printf "  %-12s %d\n", c, category[c] | "sort"
+            close("sort")
+        }
+    ' "$DATA_DIR/tasks.txt"
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1352,7 +1415,7 @@ main_menu() {
             7)
                 search_tasks
                 ;;
-            1[1-3])
+            1[2-3])
                 echo "Service $choice is not written yet."
                 ;;
 	    8)
@@ -1365,6 +1428,9 @@ main_menu() {
                 ;;
             10)
                 progress_report
+                ;;
+            11)
+                statistics_summary
                 ;;
             *)
                 echo "Invalid choice, try again."
