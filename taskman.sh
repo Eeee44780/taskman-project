@@ -919,6 +919,89 @@ update_task() {
     echo "Task $task_id updated."
 }
 
+# change_status
+# service 4: moves a task one step forward (Pending -> In-Progress ->
+# Completed). Completing a task needs all its dependencies completed
+# (Rule 3.4). Completing a recurring task also creates the next
+# occurrence (Rule 3.5). Both changes go into tasks.txt in ONE safe write,
+# and nothing is logged unless the write succeeded.
+change_status() {
+    local task_id line new_status
+    local id project_id title priority cur_status due_date category
+    local deps recurrence created completed
+    local new_due="" new_id="" new_line=""
+
+    IFS= read -r -p "Task ID: " task_id || return 1
+    task_id="${task_id^^}"
+
+    # fetch this task's line; empty means the ID does not exist
+    line=$(awk -F'|' -v id="$task_id" '$1 == id' "$DATA_DIR/tasks.txt")
+    if [ -z "$line" ]; then
+        echo "Error: task $task_id not found." >&2
+        return 1
+    fi
+
+    IFS='|' read -r id project_id title priority cur_status due_date \
+        category deps recurrence created completed <<< "$line"
+
+    if [ "$cur_status" = "Completed" ]; then
+        echo "Refused: $task_id is Completed and cannot be changed." >&2
+        return 1
+    fi
+
+    echo "Current status of $task_id: $cur_status"
+    new_status=$(validate_input status) || return 1
+
+    # status only moves forward, one step at a time (Rule 3.6)
+    case "$cur_status:$new_status" in
+        Pending:In-Progress|In-Progress:Completed)
+            ;;
+        Pending:Completed)
+            echo "Refused: a task must be In-Progress before it is Completed." >&2
+            return 1
+            ;;
+        *)
+            echo "Refused: status can only move forward." >&2
+            return 1
+            ;;
+    esac
+
+    # completing needs every dependency completed; can_complete lists
+    # the blocking tasks itself
+    if [ "$new_status" = "Completed" ]; then
+        if ! can_complete "$task_id"; then
+            echo "Refused: finish the tasks listed above first." >&2
+            return 1
+        fi
+    fi
+
+    # recurring task: work out the next occurrence BEFORE writing anything.
+    # the due date is computed first, so a failure does not use up an ID.
+    if [ "$new_status" = "Completed" ] && [ "$recurrence" != "none" ]; then
+        new_due=$(shift_due_date "$due_date" "$recurrence") || return 1
+        new_id=$(next_id task) || return 1
+        new_line=$(printf '%s|%s|%s|%s|Pending|%s|%s|-|%s|%s|-' \
+            "$new_id" "$project_id" "$title" "$priority" "$new_due" \
+            "$category" "$recurrence" "$REF_DATE")
+    fi
+
+    # one safe write: the updated task, then the new task if there is one
+    {
+        awk -F'|' -v OFS='|' -v id="$task_id" -v st="$new_status" \
+            -v d="$REF_DATE" \
+            '$1 == id {$5 = st; if (st == "Completed") $11 = d} {print}' \
+            "$DATA_DIR/tasks.txt"
+        [ -n "$new_line" ] && printf '%s\n' "$new_line"
+    } | safe_write "$DATA_DIR/tasks.txt" || return 1
+
+    log_activity STATUS "$task_id" "$cur_status -> $new_status"
+    if [ -n "$new_id" ]; then
+        log_activity RECUR "$new_id" "created from $task_id, due $new_due"
+        echo "Next occurrence created: $new_id, due $new_due"
+    fi
+    echo "Task $task_id is now $new_status."
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1064,6 +1147,9 @@ main_menu() {
                 ;;
             3)
                 update_task
+                ;;
+            4)
+                change_status
                 ;;
             6)
                 IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
