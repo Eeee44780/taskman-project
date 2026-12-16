@@ -839,6 +839,37 @@ manage_projects() {
     done
 }
 
+# add_task
+# service 2: reads every task field, validating each one (Rule 3.3),
+# creates the task with a new ID and status Pending, and logs it.
+# Nothing is written or logged unless every input was valid.
+add_task() {
+    local project_id title priority due_date category dependencies
+    local recurrence new_id
+
+    # the project is asked first, so a bad project fails early
+    project_id=$(validate_input project_id) || return 1
+    title=$(validate_input title) || return 1
+    priority=$(validate_input priority) || return 1
+    due_date=$(validate_input due_date) || return 1
+    category=$(validate_input category) || return 1
+    echo "Dependencies: enter task IDs like T001,T002 or - for none"
+    dependencies=$(validate_input dependencies) || return 1
+    recurrence=$(validate_input recurrence) || return 1
+
+    new_id=$(next_id task) || return 1
+
+    # a new task is Pending and not completed yet, so COMPLETED_DATE is -
+    { cat "$DATA_DIR/tasks.txt"
+      printf '%s|%s|%s|%s|Pending|%s|%s|%s|%s|%s|-\n' \
+          "$new_id" "$project_id" "$title" "$priority" "$due_date" \
+          "$category" "$dependencies" "$recurrence" "$REF_DATE"
+    } | safe_write "$DATA_DIR/tasks.txt" || return 1
+
+    log_activity ADD_TASK "$new_id" "\"$title\" added to $project_id"
+    echo "Task created with ID $new_id"
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -978,6 +1009,9 @@ main_menu() {
                 ;;
             1)
                 manage_projects
+                ;;
+            2)
+                add_task
                 ;;
             6)
                 IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
