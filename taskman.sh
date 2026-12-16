@@ -1040,6 +1040,31 @@ delete_task() {
     echo "Task $task_id deleted."
 }
 
+# blocked_report
+# service 9: for every blocked task, lists the dependencies that block
+# it and their current status. is_blocked returns 0 when the task is
+# blocked and prints one line per blocking dependency.
+blocked_report() {
+    local id title task_status blockers count=0
+
+    echo "=== Blocked Tasks Report ($REF_DATE) ==="
+    while IFS='|' read -r id _ title _ task_status _ || [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        [ "$task_status" = "Completed" ] && continue
+
+        # the assignment succeeds only if is_blocked returned 0 (blocked)
+        if blockers=$(is_blocked "$id"); then
+            printf '%s  %s (%s)\n' "$id" "$title" "$task_status"
+            printf '%s\n' "$blockers" | sed 's/^/    /'
+            ((count += 1))
+        fi
+    done < "$DATA_DIR/tasks.txt"
+
+    if [ "$count" -eq 0 ]; then
+        echo "No blocked tasks."
+    fi
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1200,7 +1225,7 @@ main_menu() {
             7)
                 search_tasks
                 ;;
-            [1-5]|9|1[0-3])
+            1[0-3])
                 echo "Service $choice is not written yet."
                 ;;
 	    8)
@@ -1208,6 +1233,9 @@ main_menu() {
 		;;
 		echo "Service $choice is not written yet"
 		;;
+            9)
+                blocked_report
+                ;;
             *)
                 echo "Invalid choice, try again."
                 ;;
