@@ -870,6 +870,55 @@ add_task() {
     echo "Task created with ID $new_id"
 }
 
+# update_task
+# service 3: changes the title, priority, due date or category of a task.
+# Completed tasks are refused (Rule 3.6). Dependencies cannot be changed
+# (Rule 3.4). The log entry shows the old and the new value.
+update_task() {
+    local task_id line task_status choice
+    local field_num field_label validator old_value new_value
+
+    IFS= read -r -p "Task ID to update: " task_id || return 1
+    task_id="${task_id^^}"        # accept t001 as T001
+
+    # fetch the whole line of this task; empty means the ID does not exist
+    line=$(awk -F'|' -v id="$task_id" '$1 == id' "$DATA_DIR/tasks.txt")
+    if [ -z "$line" ]; then
+        echo "Error: task $task_id not found." >&2
+        return 1
+    fi
+
+    task_status=$(cut -d'|' -f5 <<< "$line")
+    if [ "$task_status" = "Completed" ]; then
+        echo "Refused: $task_id is Completed and cannot be updated." >&2
+        return 1
+    fi
+
+    echo "What do you want to change?"
+    echo " 1) Title   2) Priority   3) Due date   4) Category"
+    IFS= read -r -p "Choice: " choice || return 1
+    case "$choice" in
+        1) field_num=3; field_label="title";    validator="title" ;;
+        2) field_num=4; field_label="priority"; validator="priority" ;;
+        3) field_num=6; field_label="due date"; validator="date" ;;
+        4) field_num=7; field_label="category"; validator="category" ;;
+        *) echo "Invalid choice." >&2; return 1 ;;
+    esac
+
+    old_value=$(cut -d'|' -f"$field_num" <<< "$line")
+    new_value=$(validate_input "$validator") || return 1
+
+    # replace that one field on the matching line, keep all other lines.
+    # ENVIRON is used instead of awk -v so backslashes in a title survive.
+    NEW_VALUE="$new_value" awk -F'|' -v OFS='|' \
+        -v id="$task_id" -v n="$field_num" \
+        '$1 == id {$n = ENVIRON["NEW_VALUE"]} {print}' \
+        "$DATA_DIR/tasks.txt" | safe_write "$DATA_DIR/tasks.txt" || return 1
+
+    log_activity UPDATE "$task_id" "$field_label: \"$old_value\" -> \"$new_value\""
+    echo "Task $task_id updated."
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1012,6 +1061,9 @@ main_menu() {
                 ;;
             2)
                 add_task
+                ;;
+            3)
+                update_task
                 ;;
             6)
                 IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
