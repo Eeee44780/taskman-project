@@ -1309,6 +1309,79 @@ export_completed() {
     echo "Exported $count completed task(s) to $out_file"
 }
 
+# activity_history
+# service 13: shows the last N entries of activity.log, or every entry
+# that belongs to a given project or task ID. Log lines look like:
+#   [YYYY-MM-DD HH:MM:SS] ACTION ID - DETAILS
+# Most task actions (STATUS, UPDATE, DELETE) only name the task, so a
+# project's history is rebuilt from tasks.txt plus the ADD_TASK and RECUR
+# lines of the log itself. This is read-only: nothing is changed or logged.
+activity_history() {
+    local log_file="$DATA_DIR/activity.log"
+    local choice count id seed
+
+    if [ ! -s "$log_file" ]; then
+        echo "No activity recorded yet."
+        return 0
+    fi
+
+    echo " 1) Last N entries"
+    echo " 2) All entries for a project or task ID"
+    IFS= read -r -p "Choice: " choice || return 1
+
+    case "$choice" in
+        1)
+            IFS= read -r -p "How many entries? " count || return 1
+            if [[ ! "$count" =~ ^[0-9]+$ ]] || (( 10#$count == 0 )); then
+                echo "Error: enter a positive whole number." >&2
+                return 1
+            fi
+            tail -n "$((10#$count))" "$log_file"
+            ;;
+        2)
+            IFS= read -r -p "Project or task ID (e.g. P001 or T014): " id || return 1
+            id="${id^^}"
+            if [[ ! "$id" =~ ^[PT][0-9]{3,}$ ]]; then
+                echo "Error: use an ID like P001 or T014." >&2
+                return 1
+            fi
+
+            # tasks that currently belong to this project (empty for a task ID)
+            seed=$(awk -F'|' -v pid="$id" '$2 == pid {print $1}' "$DATA_DIR/tasks.txt")
+
+            awk -v id="$id" -v seed="$seed" '
+                BEGIN {
+                    n = split(seed, arr, "\n")
+                    for (i = 1; i <= n; i++) if (arr[i] != "") mine[arr[i]] = 1
+                    # the ID as a whole word, not as part of a longer number
+                    re = "(^|[^A-Z0-9])" id "([^0-9]|$)"
+                }
+                {
+                    action = $3; entry_id = $4
+
+                    # learn which tasks belong to the project as we go
+                    if (action == "ADD_TASK" && $0 ~ ("added to " id "([^0-9]|$)"))
+                        mine[entry_id] = 1
+                    if (action == "RECUR" && match($0, /created from T[0-9]+/)) {
+                        src = substr($0, RSTART + 13, RLENGTH - 13)
+                        if (src in mine) mine[entry_id] = 1
+                    }
+
+                    if (entry_id == id || (entry_id in mine) || $0 ~ re) {
+                        print
+                        found++
+                    }
+                }
+                END { if (found == 0) print "No entries found for " id "." }
+            ' "$log_file"
+            ;;
+        *)
+            echo "Invalid choice." >&2
+            return 1
+            ;;
+    esac
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1486,8 +1559,9 @@ main_menu() {
             12)
                 export_completed
                 ;;
-	    13)
-		;;
+            13)
+                activity_history
+                ;;
             *)
                 echo "Invalid choice, try again."
                 ;;
