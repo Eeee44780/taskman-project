@@ -1065,6 +1065,65 @@ blocked_report() {
     fi
 }
 
+# deadline_scan
+# prints one line for every non-completed task that is overdue or due
+# within the next 2 days (today counts as 0 days left):
+#   KIND|ID|TITLE|PROJECT_ID|DAYS
+# KIND is OVERDUE (DAYS = days overdue) or DUE-SOON (DAYS = days left).
+# It only reads tasks.txt, so it is safe for notification mode.
+deadline_scan() {
+    local id project_id title task_status due_date days
+
+    while IFS='|' read -r id project_id title _ task_status due_date _ ||
+          [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        [ "$task_status" = "Completed" ] && continue
+
+        # days from the reference date to the due date (negative = overdue)
+        days=$(date_diff_days "$due_date" "$REF_DATE") || continue
+
+        if (( days < 0 )); then
+            printf 'OVERDUE|%s|%s|%s|%d\n' "$id" "$title" "$project_id" "$(( -days ))"
+        elif (( days <= 2 )); then
+            printf 'DUE-SOON|%s|%s|%s|%d\n' "$id" "$title" "$project_id" "$days"
+        fi
+    done < "$DATA_DIR/tasks.txt"
+}
+
+# run_notifications
+# the -n action (used by cron): appends one line to notifications.log
+# for every overdue or due-soon task, or a single OK line if there is
+# nothing to report. It never changes the task data and writes nothing
+# to activity.log (Section 5.2).
+run_notifications() {
+    local kind id title project_id days stamp count=0
+    local log_file="$DATA_DIR/notifications.log"
+
+    # the stamp uses the reference date, like the example in the PDF
+    stamp="$REF_DATE $(date +%T)"
+
+    # process substitution keeps the loop in the current shell,
+    # so that count is still available after it
+    while IFS='|' read -r kind id title project_id days; do
+        case "$kind" in
+            OVERDUE)
+                printf '[%s] OVERDUE %s "%s" (%s) - %d day(s) overdue\n' \
+                    "$stamp" "$id" "$title" "$project_id" "$days" >> "$log_file"
+                ;;
+            DUE-SOON)
+                printf '[%s] DUE-SOON %s "%s" (%s) - due in %d day(s)\n' \
+                    "$stamp" "$id" "$title" "$project_id" "$days" >> "$log_file"
+                ;;
+        esac
+        ((count += 1))
+    done < <(deadline_scan)
+
+    if [ "$count" -eq 0 ]; then
+        printf '[%s] OK - no overdue or upcoming tasks.\n' "$stamp" >> "$log_file"
+    fi
+    return 0
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1176,8 +1235,8 @@ main_menu() {
                 return 1
                 ;;
             notify)
-                echo "Notification mode is not implemented yet." >&2
-                return 1
+                run_notifications
+                return $?
                 ;;
         esac
     fi
