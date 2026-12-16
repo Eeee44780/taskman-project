@@ -1255,6 +1255,60 @@ statistics_summary() {
     ' "$DATA_DIR/tasks.txt"
 }
 
+# export_completed
+# service 12: writes all Completed tasks, or only those of one project,
+# to completed_<reference date>.txt in the data directory, sorted by
+# completion date, with a header line holding the reference date and the
+# number of tasks. tasks.txt is only read, never changed. If the report
+# file already exists the user is asked before it is overwritten.
+export_completed() {
+    local project_id out_file rows count answer scope=""
+
+    IFS= read -r -p "Project ID (press Enter for all projects): " project_id || return 1
+    project_id="${project_id^^}"          # accept p001 as P001
+
+    # a project ID that was typed must exist
+    if [ -n "$project_id" ]; then
+        if ! awk -F'|' -v pid="$project_id" '$1 == pid {found = 1} END {exit !found}' \
+                "$DATA_DIR/projects.txt"; then
+            echo "Error: project $project_id not found." >&2
+            return 1
+        fi
+        scope=" - project $project_id"
+    fi
+
+    out_file="$DATA_DIR/completed_${REF_DATE}.txt"
+
+    # ask before replacing an existing report (default No)
+    if [ -e "$out_file" ]; then
+        IFS= read -r -p "$(basename "$out_file") already exists. Overwrite? (y/N): " answer || return 1
+        if [[ "${answer,,}" != "y" ]]; then
+            echo "Cancelled."
+            return 0
+        fi
+    fi
+
+    # completed tasks (of the chosen project), sorted by field 11 (the
+    # completion date), then by task ID for a stable order
+    rows=$(awk -F'|' -v pid="$project_id" \
+        '$5 == "Completed" && (pid == "" || $2 == pid)' "$DATA_DIR/tasks.txt" |
+        sort -t'|' -k11,11 -k1,1)
+
+    if [ -z "$rows" ]; then
+        count=0
+    else
+        count=$(printf '%s\n' "$rows" | wc -l)
+    fi
+
+    {
+        printf 'Completed tasks report - reference date %s - %d task(s)%s\n' \
+            "$REF_DATE" "$count" "$scope"
+        [ -n "$rows" ] && printf '%s\n' "$rows"
+    } | safe_write "$out_file" || return 1
+
+    echo "Exported $count completed task(s) to $out_file"
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1415,9 +1469,6 @@ main_menu() {
             7)
                 search_tasks
                 ;;
-            1[2-3])
-                echo "Service $choice is not written yet."
-                ;;
 	    8)
 		deadline_view
 		;;
@@ -1432,6 +1483,11 @@ main_menu() {
             11)
                 statistics_summary
                 ;;
+            12)
+                export_completed
+                ;;
+	    13)
+		;;
             *)
                 echo "Invalid choice, try again."
                 ;;
