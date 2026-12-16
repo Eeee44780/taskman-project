@@ -1124,6 +1124,24 @@ run_notifications() {
     return 0
 }
 
+# show_startup_alert
+# prints the one-line deadline alert before the menu is shown for the
+# first time: the number of overdue tasks and of tasks due within the
+# next 2 days. Prints nothing if both counts are zero.
+show_startup_alert() {
+    local scan overdue_count soon_count
+
+    # run the scan once and count the two kinds of lines
+    scan=$(deadline_scan)
+    overdue_count=$(printf '%s\n' "$scan" | grep -c '^OVERDUE|')
+    soon_count=$(printf '%s\n' "$scan" | grep -c '^DUE-SOON|')
+
+    if (( overdue_count > 0 || soon_count > 0 )); then
+        printf '*** %d task(s) OVERDUE, %d task(s) due within 2 days. Choose service 8 for details. ***\n' \
+            "$overdue_count" "$soon_count"
+    fi
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1242,7 +1260,7 @@ main_menu() {
     fi
 
 
-
+    show_startup_alert
 
     while true; do
         echo "           Task & Project Manager"
