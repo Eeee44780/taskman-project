@@ -748,6 +748,96 @@ shift_due_date() {
             ;;
     esac
 }
+# add_project
+# service 1 (add): asks for a name and owner, creates the project with
+# a new ID, status Active and today's reference date, then logs it
+add_project() {
+    local name owner new_id
+    name=$(validate_input project_name) || return 1
+    owner=$(validate_input owner) || return 1
+    new_id=$(next_id project) || return 1
+
+    # append the new line to projects.txt without risking the old data
+    { cat "$DATA_DIR/projects.txt"
+      printf '%s|%s|%s|%s|Active\n' "$new_id" "$name" "$owner" "$REF_DATE"
+    } | safe_write "$DATA_DIR/projects.txt" || return 1
+
+    log_activity ADD_PROJECT "$new_id" "\"$name\" created, owner $owner"
+    echo "Project created with ID $new_id"
+}
+
+# list_projects
+# service 1 (list): shows every project with its number of tasks
+list_projects() {
+    local id name owner created pstatus count
+
+    if [ ! -s "$DATA_DIR/projects.txt" ]; then
+        echo "No projects found."
+        return 0
+    fi
+
+    printf '%-7s %-25s %-12s %-12s %-9s %s\n' \
+        "ID" "Name" "Owner" "Created" "Status" "Tasks"
+
+    while IFS='|' read -r id name owner created pstatus || [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+        # count the lines in tasks.txt whose field 2 is this project
+        count=$(awk -F'|' -v pid="$id" '$2 == pid {c++} END {print c+0}' \
+            "$DATA_DIR/tasks.txt")
+        printf '%-7s %-25s %-12s %-12s %-9s %s\n' \
+            "$id" "$name" "$owner" "$created" "$pstatus" "$count"
+    done < "$DATA_DIR/projects.txt"
+}
+
+# archive_project
+# service 1 (archive): archives a project if all its tasks are
+# completed (Rule 3.7), after asking for confirmation (default No)
+archive_project() {
+    local id name answer
+
+    IFS= read -r -p "Project ID to archive: " id || return 1
+    id="${id^^}"          # accept p001 as P001
+
+    # can_archive_project prints the reason itself when it refuses
+    can_archive_project "$id" || return 1
+
+    name=$(awk -F'|' -v pid="$id" '$1 == pid {print $2}' "$DATA_DIR/projects.txt")
+
+    IFS= read -r -p "Archive $id ($name)? (y/N): " answer || return 1
+    if [[ "${answer,,}" != "y" ]]; then
+        echo "Cancelled."
+        return 0
+    fi
+
+    # set field 5 to Archived on the matching line, keep every other line
+    awk -F'|' -v OFS='|' -v pid="$id" '$1 == pid {$5 = "Archived"} {print}' \
+        "$DATA_DIR/projects.txt" | safe_write "$DATA_DIR/projects.txt" || return 1
+
+    log_activity ARCHIVE_PROJECT "$id" "\"$name\" archived"
+    echo "Project $id archived."
+}
+
+# manage_projects
+# service 1: submenu for adding, listing and archiving projects
+manage_projects() {
+    local sub
+    while true; do
+        echo ""
+        echo "--- Manage Projects ---"
+        echo " 1) Add project"
+        echo " 2) List projects"
+        echo " 3) Archive project"
+        echo " 0) Back"
+        IFS= read -r -p "Choice: " sub || return 0
+        case "$sub" in
+            1) add_project ;;
+            2) list_projects ;;
+            3) archive_project ;;
+            0) return 0 ;;
+            *) echo "Invalid choice, try again." ;;
+        esac
+    done
+}
 
 # main_menu
 # shows the service menu in a loop and reads the user's choice
@@ -886,6 +976,9 @@ main_menu() {
                 echo "Goodbye."
                 break
                 ;;
+            1)
+                manage_projects
+                ;;
             6)
                 IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
                 IFS= read -r -p "Status (Pending/In-Progress/Completed, or Enter for all): " status_filter || break
@@ -894,13 +987,12 @@ main_menu() {
             7)
                 search_tasks
                 ;;
-            [1-5]|8|9|1[0-3])
+            [1-5]|9|1[0-3])
                 echo "Service $choice is not written yet."
                 ;;
 	    8)
 		deadline_view
 		;;
-	    9|1[0-3])
 		echo "Service $choice is not written yet"
 		;;
             *)
