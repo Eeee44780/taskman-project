@@ -1142,6 +1142,56 @@ show_startup_alert() {
     fi
 }
 
+# progress_report
+# service 10 and the -R action: for each project prints the number of
+# tasks, how many are Pending / In-Progress / Completed, the completion
+# percentage, a 10-character progress bar, and the overdue count
+# (non-completed tasks due before the reference date).
+progress_report() {
+    local id name counts
+    local total pending in_progress completed overdue
+    local percent filled bar
+
+    echo "============= Project Progress Report ($REF_DATE) ============="
+
+    if [ ! -s "$DATA_DIR/projects.txt" ]; then
+        echo "No projects found."
+        return 0
+    fi
+
+    while IFS='|' read -r id name _ _ _ || [ -n "$id" ]; do
+        [ -z "$id" ] && continue
+
+        # one awk pass over tasks.txt counts everything for this project;
+        # variables that never got set print as 0 with %d
+        counts=$(awk -F'|' -v pid="$id" -v ref="$REF_DATE" '
+            $2 == pid {
+                total++
+                if ($5 == "Pending")          pending++
+                else if ($5 == "In-Progress") in_progress++
+                else if ($5 == "Completed")   completed++
+                if ($5 != "Completed" && $6 < ref) overdue++
+            }
+            END { printf "%d %d %d %d %d\n", total, pending, in_progress, completed, overdue }
+        ' "$DATA_DIR/tasks.txt")
+        read -r total pending in_progress completed overdue <<< "$counts"
+
+        # percentage and bar (a project with no tasks shows 0% and an empty bar)
+        percent=0
+        filled=0
+        if (( total > 0 )); then
+            percent=$(( completed * 100 / total ))
+            filled=$(( completed * 10 / total ))
+        fi
+        bar="$(printf '%*s' "$filled" '' | tr ' ' '#')"
+        bar+="$(printf '%*s' "$(( 10 - filled ))" '' | tr ' ' '-')"
+
+        printf '%-5s %-22s [%s] %3d%% %d/%d done (Pending %d, In-Progress %d) Overdue: %d\n' \
+            "$id" "$name" "$bar" "$percent" "$completed" "$total" \
+            "$pending" "$in_progress" "$overdue"
+    done < "$DATA_DIR/projects.txt"
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1249,8 +1299,8 @@ main_menu() {
                 return $?
                 ;;
             report)
-                echo "Project progress report is not implemented yet." >&2
-                return 1
+                progress_report
+                return $?
                 ;;
             notify)
                 run_notifications
@@ -1302,7 +1352,7 @@ main_menu() {
             7)
                 search_tasks
                 ;;
-            1[0-3])
+            1[1-3])
                 echo "Service $choice is not written yet."
                 ;;
 	    8)
@@ -1312,6 +1362,9 @@ main_menu() {
 		;;
             9)
                 blocked_report
+                ;;
+            10)
+                progress_report
                 ;;
             *)
                 echo "Invalid choice, try again."
