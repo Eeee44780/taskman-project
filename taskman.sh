@@ -1002,6 +1002,44 @@ change_status() {
     echo "Task $task_id is now $new_status."
 }
 
+# delete_task
+# service 5: deletes a task after confirmation (default No), unless
+# another task depends on it (Rule 3.4). can_delete lists the
+# dependent tasks itself when it refuses.
+delete_task() {
+    local task_id line title answer
+
+    IFS= read -r -p "Task ID to delete: " task_id || return 1
+    task_id="${task_id^^}"        # accept t001 as T001
+
+    # fetch this task's line; empty means the ID does not exist
+    line=$(awk -F'|' -v id="$task_id" '$1 == id' "$DATA_DIR/tasks.txt")
+    if [ -z "$line" ]; then
+        echo "Error: task $task_id not found." >&2
+        return 1
+    fi
+    title=$(cut -d'|' -f3 <<< "$line")
+
+    # refuse if any other task depends on this one
+    if ! can_delete "$task_id"; then
+        echo "Refused: the tasks listed above depend on $task_id." >&2
+        return 1
+    fi
+
+    IFS= read -r -p "Delete $task_id (\"$title\")? (y/N): " answer || return 1
+    if [[ "${answer,,}" != "y" ]]; then
+        echo "Cancelled."
+        return 0
+    fi
+
+    # keep every line except the one being deleted
+    awk -F'|' -v id="$task_id" '$1 != id' "$DATA_DIR/tasks.txt" |
+        safe_write "$DATA_DIR/tasks.txt" || return 1
+
+    log_activity DELETE "$task_id" "\"$title\""
+    echo "Task $task_id deleted."
+}
+
 # main_menu
 # shows the service menu in a loop and reads the user's choice
 # choice 0 exits, invalid choices ask the user to try again
@@ -1150,6 +1188,9 @@ main_menu() {
                 ;;
             4)
                 change_status
+                ;;
+            5)
+                delete_task
                 ;;
             6)
                 IFS= read -r -p "Project ID (press Enter for all): " project_filter || break
