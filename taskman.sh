@@ -39,22 +39,20 @@ is_valid_date() {
 # an invalid date stops the script with an error
 get_reference_date() {
     local candidate
+
     if [ -n "$OPT_DATE" ]; then
         candidate="$OPT_DATE"
-    elif [ -n "$TODAY" ]; then
-        candidate="$TODAY"
     else
-        candidate="$(date +%F)"
+        candidate=$(date +%F)
     fi
 
     if ! is_valid_date "$candidate"; then
         echo "Error: invalid reference date '$candidate'" >&2
-        exit 2
+        return 2
     fi
+
     REF_DATE="$candidate"
 }
-
-
 
 # usage
 # displays command-line usage and available options
@@ -134,8 +132,7 @@ log_activity() {
 
     timestamp=$(date '+%Y-%m-%d %H:%M:%S') || return 1
     printf '[%s] %s %s - %s\n' \
-        "$timestamp" "$action" "$id" "$details" \
-        >> "$DATA_DIR/activity.log" || return 1
+        timestamp="$REF_DATE $(date +%T)"
 
     return 0
 }
