@@ -1419,19 +1419,20 @@ main_menu() {
                     OPT_DATE="$OPTARG"
                     ;;
                 l)
-    if [ -n "$action" ]; then
-        echo "Error: only one action is allowed." >&2
-        return 1
-    fi
-    action="list"
-    list_view="$OPTARG"
-    ;;
+                    if [ -n "$action" ]; then
+                        echo "Error: only one action is allowed." >&2
+                        return 1
+                    fi
+                    action="list"
+                    list_view="$OPTARG"
+                    ;;
+
                 R)
                     if [ -n "$action" ]; then
                         echo "Error: only one action is allowed." >&2
                         return 1
                     fi
-                    action="report"
+  	              action="report"
                     ;;
                 n)
                     if [ -n "$action" ]; then
@@ -1540,9 +1541,7 @@ main_menu() {
                 search_tasks
                 ;;
 	    8)
-		deadline_view
-		;;
-		echo "Service $choice is not written yet"
+		 deadline_view
 		;;
             9)
                 blocked_report
