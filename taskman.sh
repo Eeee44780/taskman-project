@@ -1276,7 +1276,7 @@ export_completed() {
     if [ -z "$rows" ]; then
         count=0
     else
-        count=$(printf '%s\n' "$rows" | wc -l)
+        count=$(printf '%s\n' "$rows" | awk 'END { print NR }')
     fi
 
     {
