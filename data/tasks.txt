@@ -1,1 +1,32 @@
-T001|P001|hi|Low|Pending|2027-01-01|k|-|daily|2026-12-17|-
+T001|P001|Choose the cookie flavors|High|Completed|2026-12-05|Planning|-|none|2026-12-01|2026-12-05
+T002|P001|Buy flour sugar and butter|High|Pending|2026-12-18|Shopping|T001|none|2026-12-02|-
+T003|P001|Prepare the chocolate chip recipe|High|Pending|2026-12-20|Baking|T002|none|2026-12-03|-
+T004|P001|Mix the cookie dough|Medium|In-Progress|2026-12-16|Baking|T003|none|2026-12-04|-
+T005|P001|Bake the first cookie batch|High|Pending|2026-12-17|Baking|T004|none|2026-12-05|-
+T006|P001|Test the cookie texture|Medium|Pending|2026-12-19|Quality|T005|none|2026-12-06|-
+T007|P001|Taste-test the cookies|Medium|Completed|2026-12-10|Quality|-|none|2026-12-07|2026-12-12
+T008|P001|Repeat the weekly recipe test|Medium|Pending|2026-12-21|Quality|-|weekly|2026-12-08|-
+T009|P001|Clean and organize the kitchen daily|Low|Pending|2026-12-17|Cleaning|-|daily|2026-12-09|-
+T010|P001|Adjust the amount of chocolate chips|Medium|Completed|2026-12-11|Recipe|T007|none|2026-12-09|2026-12-11
+T011|P001|Test the final cookie recipe|High|Pending|2026-12-23|Quality|T006|none|2026-12-10|-
+T012|P001|Calculate the cost per cookie|High|Pending|2026-12-24|Budget|-|none|2026-12-11|-
+T013|P002|Choose a business name|High|Completed|2026-12-06|Branding|-|none|2026-12-02|2026-12-06
+T014|P002|Design the cookie logo|Medium|In-Progress|2026-12-15|Design|T013|none|2026-12-03|-
+T015|P002|Choose cookie box sizes|Medium|Pending|2026-12-18|Packaging|T013|none|2026-12-04|-
+T016|P002|Order packaging materials|High|Pending|2026-12-22|Shopping|T015|none|2026-12-05|-
+T017|P002|Print cookie labels|Medium|Pending|2026-12-17|Printing|T014|none|2026-12-06|-
+T018|P002|Check packaging supplies daily|Low|Pending|2026-12-18|Inventory|-|daily|2026-12-07|-
+T019|P002|Take photos of the cookies|Medium|Completed|2026-12-13|Marketing|-|none|2026-12-08|2026-12-13
+T020|P002|Prepare weekly social media posts|Low|Pending|2026-12-20|Marketing|-|weekly|2026-12-09|-
+T021|P002|Test the packaging quality|High|Pending|2026-12-14|Quality|T016|none|2026-12-10|-
+T022|P002|Finalize the brand colors|Low|Completed|2026-12-12|Design|-|none|2026-12-11|2026-12-14
+T023|P003|Create the first sales plan|High|Completed|2026-11-05|Planning|-|none|2026-11-01|2026-11-05
+T024|P003|Set the cookie prices|High|Completed|2026-11-07|Pricing|T023|none|2026-11-02|2026-11-07
+T025|P003|Prepare the first product menu|Medium|Completed|2026-11-09|Menu|T024|none|2026-11-03|2026-11-09
+T026|P003|Create an Instagram page|Medium|Completed|2026-11-11|Marketing|-|none|2026-11-04|2026-11-10
+T027|P003|Announce the cookie business|High|Completed|2026-11-13|Marketing|T026|none|2026-11-05|2026-11-12
+T028|P003|Receive the first customer orders|High|Completed|2026-11-15|Sales|T027|none|2026-11-06|2026-11-15
+T029|P003|Prepare customer orders|High|Completed|2026-11-17|Baking|T028|none|2026-11-07|2026-11-17
+T030|P003|Deliver the first cookie boxes|High|Completed|2026-11-19|Delivery|T029|none|2026-11-08|2026-11-19
+T031|P001|Review monthly ingredient supplies|Medium|Pending|2027-01-31|Inventory|-|monthly|2026-12-12|-
+
