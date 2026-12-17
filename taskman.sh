@@ -23,7 +23,6 @@
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
 DATA_DIR="$SCRIPT_DIR/data"
 OPT_DATE=""
-TODAY=""
 
 # is_valid_date DATE
 # returns 0 if date is written as YYYY-MM-DD and is a real calendar date
@@ -38,13 +37,7 @@ is_valid_date() {
 # sets REF_DATE using the -t option, today variable, or system date
 # an invalid date stops the script with an error
 get_reference_date() {
-    local candidate
-
-    if [ -n "$OPT_DATE" ]; then
-        candidate="$OPT_DATE"
-    else
-        candidate=$(date +%F)
-    fi
+    local candidate="${OPT_DATE:-${TODAY:-$(date +%F)}}"
 
     if ! is_valid_date "$candidate"; then
         echo "Error: invalid reference date '$candidate'" >&2
@@ -132,7 +125,9 @@ log_activity() {
 
     timestamp=$(date '+%Y-%m-%d %H:%M:%S') || return 1
     printf '[%s] %s %s - %s\n' \
-        timestamp="$REF_DATE $(date +%T)"
+       "$timestamp" "$action" "$id" "$details" \
+        >> "$DATA_DIR/activity.log" || return 1
+
 
     return 0
 }
@@ -331,43 +326,34 @@ validate_input() {
                 ;;
 
             dependencies)
-                if [[ "$value" == "-" ]]; then
-                    echo "-"
-                    return 0
-                fi
+                [[ "$value" == "-" ]] && { echo "-"; return 0; }
 
                 if [[ ! "$value" =~ ^T[0-9]{3,}(,T[0-9]{3,})*$ ]]; then
                     echo "Use T001,T002 or -." >&2
                     continue
                 fi
-                IFS=',' read -r -a deps <<< "$value"
+
+                IFS=',' read -ra deps <<< "$value"
                 seen=()
                 found=1
+
                 for dep in "${deps[@]}"; do
-                    if [[ -n "${seen[$dep]+yes}" ]]; then
+                    [[ -n "${seen[$dep]+x}" ]] && { found=0; break; }
+                    seen[$dep]=1
+
+                    grep -q "^$dep|" "$DATA_DIR/tasks.txt" || {
                         found=0
                         break
-                    fi
-
-                    seen[$dep]=1
-                    # the id must exist in tasks.txt
-                    found=0
-                    while IFS='|' read -r id _ || [ -n "$id" ]; do
-                        if [[ "$id" == "$dep" ]]; then
-                            found=1
-                            break
-                        fi
-                    done < "$DATA_DIR/tasks.txt"
-                    [[ "$found" == "1" ]] || break
+                    }
                 done
 
-                if [[ "$found" == "1" ]]; then
+                if (( found )); then
                     printf '%s\n' "$value"
                     return 0
                 fi
+
                 echo "IDs must exist and must not be repeated." >&2
                 ;;
-
             *)
                 echo "Unknown validation field: $field" >&2
                 return 1
@@ -385,7 +371,6 @@ is_blocked() {
     local task_id="$1"
     local id task_status task_deps dep blocked=1
     local -A status deps
-    local -a dep_list
 
     while IFS='|' read -r id _ _ _ task_status _ _ task_deps _ ||
           [ -n "$id" ]; do
@@ -400,9 +385,9 @@ is_blocked() {
         return 1
     fi
 
-    IFS=',' read -r -a dep_list <<< "${deps[$task_id]}"
-    for dep in "${dep_list[@]}"; do
-        if [ -z "${status[$dep]+yes}" ]; then
+     IFS=',' read -ra dep_list <<< "${deps[$task_id]}"
+     for dep in "${dep_list[@]}"; do
+       	if [ -z "${status[$dep]+yes}" ]; then
             printf 'Blocking task: %s (Status: Missing)\n' "$dep"
             blocked=0
         elif [ "${status[$dep]}" != "Completed" ]; then
@@ -577,7 +562,7 @@ deadline_view() {
     # Output format per matched task: GROUP|DUE_DATE|DIFF_DAYS|ID|PROJECT_ID|PRIORITY|TITLE
     # GROUP: 1 = Overdue, 2 = Due Today, 3 = Next 7 Days
     records=$(awk -F'|' -v rsec="$ref_sec" -v wsec="$week_sec" '
-        function to_sec(d,    cmd, line, out) {
+        function to_sec(d,    cmd, line) {
             if (d !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) return -1
             cmd = "date -u -d \"" d "\" +%s"
             if ((cmd | getline line) <= 0) {
@@ -680,8 +665,7 @@ can_delete() {
     [ -z "${status[$task_id]+yes}" ] && return 2
 
     for id in "${order[@]}"; do
-        if [ "$id" = "$task_id" ] || [ -z "${deps[$id]}" ] ||
-           [ "${deps[$id]}" = "-" ]; then
+        if [ "$id" = "$task_id" ] || [ -z "${deps[$id]}" ] || [ "${deps[$id]}" = "-" ]; then
             continue
         fi
 
@@ -810,8 +794,8 @@ archive_project() {
     awk -F'|' -v OFS='|' -v pid="$id" '$1 == pid {$5 = "Archived"} {print}' \
         "$DATA_DIR/projects.txt" | safe_write "$DATA_DIR/projects.txt" || return 1
 
-    log_activity ARCHIVE_PROJECT "$id" "\"$name\" archived"
-    echo "Project $id archived."
+    log_activity ARCHIVE_PROJECT "$id" "\"$name\" archived" || return 1
+    echo "Project $id archived"
 }
 
 # manage_projects
@@ -863,7 +847,7 @@ add_task() {
           "$category" "$dependencies" "$recurrence" "$REF_DATE"
     } | safe_write "$DATA_DIR/tasks.txt" || return 1
 
-    log_activity ADD_TASK "$new_id" "\"$title\" added to $project_id"
+    log_activity ADD_TASK "$new_id" "\"$title\" added to $project_id" || return 1
     echo "Task created with ID $new_id"
 }
 
@@ -912,7 +896,7 @@ update_task() {
         '$1 == id {$n = ENVIRON["NEW_VALUE"]} {print}' \
         "$DATA_DIR/tasks.txt" | safe_write "$DATA_DIR/tasks.txt" || return 1
 
-    log_activity UPDATE "$task_id" "$field_label: \"$old_value\" -> \"$new_value\""
+    log_activity UPDATE "$task_id" "$field_label: \"$old_value\" -> \"$new_value\"" || return 1
     echo "Task $task_id updated."
 }
 
@@ -991,10 +975,9 @@ change_status() {
         [ -n "$new_line" ] && printf '%s\n' "$new_line"
     } | safe_write "$DATA_DIR/tasks.txt" || return 1
 
-    log_activity STATUS "$task_id" "$cur_status -> $new_status"
-    if [ -n "$new_id" ]; then
-        log_activity RECUR "$new_id" "created from $task_id, due $new_due"
-        echo "Next occurrence created: $new_id, due $new_due"
+    log_activity STATUS "$task_id" "$cur_status -> $new_status" || return 1
+	if [ -n "$new_id" ]; then
+    log_activity RECUR "$new_id" "created from $task_id, due $new_due" || return 1
     fi
     echo "Task $task_id is now $new_status."
 }
@@ -1033,7 +1016,7 @@ delete_task() {
     awk -F'|' -v id="$task_id" '$1 != id' "$DATA_DIR/tasks.txt" |
         safe_write "$DATA_DIR/tasks.txt" || return 1
 
-    log_activity DELETE "$task_id" "\"$title\""
+    log_activity DELETE "$task_id" "\"$title\"" || return 1
     echo "Task $task_id deleted."
 }
 
@@ -1105,18 +1088,18 @@ run_notifications() {
         case "$kind" in
             OVERDUE)
                 printf '[%s] OVERDUE %s "%s" (%s) - %d day(s) overdue\n' \
-                    "$stamp" "$id" "$title" "$project_id" "$days" >> "$log_file"
+   	        "$stamp" "$id" "$title" "$project_id" "$days" >> "$log_file" || return 1
                 ;;
             DUE-SOON)
                 printf '[%s] DUE-SOON %s "%s" (%s) - due in %d day(s)\n' \
-                    "$stamp" "$id" "$title" "$project_id" "$days" >> "$log_file"
+                    "$stamp" "$id" "$title" "$project_id" "$days" >> "$log_file"  || return 1
                 ;;
         esac
         ((count += 1))
     done < <(deadline_scan)
 
     if [ "$count" -eq 0 ]; then
-        printf '[%s] OK - no overdue or upcoming tasks.\n' "$stamp" >> "$log_file"
+        printf '[%s] OK - no overdue or upcoming tasks.\n' "$stamp" >> "$log_file" || return 1
     fi
     return 0
 }
@@ -1128,10 +1111,9 @@ run_notifications() {
 show_startup_alert() {
     local scan overdue_count soon_count
 
-    # run the scan once and count the two kinds of lines
     scan=$(deadline_scan)
-    overdue_count=$(printf '%s\n' "$scan" | grep -c '^OVERDUE|')
-    soon_count=$(printf '%s\n' "$scan" | grep -c '^DUE-SOON|')
+    overdue_count=$(printf '%s\n' "$scan" | awk -F'|' '$1 == "OVERDUE" { count++ } END { print count+0 }')
+    soon_count=$(printf '%s\n' "$scan" | awk -F'|' '$1 == "DUE-SOON" { count++ } END { print count+0 }')
 
     if (( overdue_count > 0 || soon_count > 0 )); then
         printf '*** %d task(s) OVERDUE, %d task(s) due within 2 days. Choose service 8 for details. ***\n' \
@@ -1149,7 +1131,7 @@ progress_report() {
     local total pending in_progress completed overdue
     local percent filled bar
 
-    echo "============= Project Progress Report ($REF_DATE) ============="
+    echo "------- Project Progress Report ($REF_DATE) -------"
 
     if [ ! -s "$DATA_DIR/projects.txt" ]; then
         echo "No projects found."
@@ -1222,7 +1204,7 @@ statistics_summary() {
             }
         }
         END {
-            printf "=== Statistics Summary (%s) ===\n", ref
+            printf "----- Statistics Summary (%s) -----\n", ref
             printf "\nTotal tasks: %d\n", total
 
             printf "\nBy status:\n"
