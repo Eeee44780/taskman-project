@@ -1,1 +1,4 @@
-0 8 * * * /home/sara_abdou/taskman-project/taskman.sh -n 2>> /home/sara_abdou/taskman-project/data/cron_errors.log
+# ENCS3130 project: daily deadline notifications at 08:00
+0 8 * * * /home/eman/taskman-project/taskman.sh -n 2>> /home/eman/taskman-project/data/cron_errors.log
+
+
