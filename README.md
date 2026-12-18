@@ -1075,8 +1075,9 @@ depends on the date used for the test. For example:
 ./taskman.sh -t 2026-12-17 -R
 ```
 
-The date above is an example reference date; use the date that matches
-the sample records when running the tests.
+Use `2026-12-17` as the fixed reference date for all date-dependent
+tests in this project. Run the examples with `-t 2026-12-17` so the
+results are repeatable and match the supplied sample records.
 
 ### Function and feature testing
 
@@ -1096,17 +1097,17 @@ checking the program output and data files.
 | List blocked tasks | `./taskman.sh -t 2026-12-17 -l blocked` | 2026-12-17 | Tasks with missing or unfinished dependencies are identified as blocked. |
 | Project progress | `./taskman.sh -t 2026-12-17 -R` | 2026-12-17 | The progress report displays task totals and completion percentages for each project. |
 | Generate notifications | `./taskman.sh -t 2026-12-17 -n` | 2026-12-17 | Matching overdue or due-soon messages are appended to `data/notifications.log`. |
-| Add a project | Interactive menu: `1` (Manage Projects), then `1` (Add Project); enter a valid project name and owner | Use the selected reference date | A new project ID is generated and the project is saved with Active status. |
-| Add a task | Interactive menu: `2` (Add Task); enter an active project ID and valid task details | Use the selected reference date | A new task ID is generated and the task is saved with Pending status. |
-| Reject invalid input | Choose Add Task and enter an invalid date or priority | Use the selected reference date | The invalid value is rejected and the program asks for valid input again. |
-| Prevent early completion | Choose Change Task Status (`4`) for a task whose dependency is unfinished | Use the selected reference date | The program refuses completion and identifies the unfinished or missing dependency. |
+| Add a project | Interactive menu: `1` (Manage Projects), then `1` (Add Project); enter a valid project name and owner | 2026-12-17 | A new project ID is generated and the project is saved with Active status. |
+| Add a task | Interactive menu: `2` (Add Task); enter an active project ID and valid task details | 2026-12-17 | A new task ID is generated and the task is saved with Pending status. |
+| Reject invalid input | Choose Add Task and enter an invalid date or priority | 2026-12-17 | The invalid value is rejected and the program asks for valid input again. |
+| Prevent early completion | Choose Change Task Status (`4`) for a task whose dependency is unfinished | 2026-12-17 | The program refuses completion and identifies the unfinished or missing dependency. |
 | Prevent deletion of a dependency | Choose Delete Task (`5`) for a task used as another task's dependency | Not date-dependent | The program refuses to delete the task. |
-| Recurring task | Choose Change Task Status (`4`) and complete an eligible recurring task | Use the selected reference date | The completed occurrence is saved and a new occurrence is created with the next due date. |
+| Recurring task | Choose Change Task Status (`4`) and complete an eligible recurring task | 2026-12-17 | The completed occurrence is saved and a new occurrence is created with the next due date. |
 | Archive project | Manage Projects (`1`), then Archive Project (`3`); select a project with unfinished tasks | Not date-dependent | The program refuses to archive the project. |
 
-For date-dependent cases, the `-t` option fixes the reference date so
-that results are repeatable. The dates and task IDs above are examples;
-select records in the sample dataset that meet the stated conditions.
+For every date-dependent test, use `-t 2026-12-17` as the reference
+date so that results are repeatable. Select records in the sample dataset
+that meet the stated conditions.
 After each test, inspect the relevant output and, when applicable,
 `projects.txt`, `tasks.txt`, `activity.log`, or `notifications.log`.
 Fill in the actual result and PASS/FAIL status in your own test record.
