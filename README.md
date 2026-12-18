@@ -1080,41 +1080,36 @@ the sample records when running the tests.
 
 ### Function and feature testing
 
-The repository also contains a `taskman-test/` directory for testing
-functions and program behavior. The tests should check both normal
-operations and cases where the program must refuse an action.
+The submitted project does not include a separate automated test
+directory. The following manual test cases can be performed using the
+interactive menu and command-line options. They describe the action,
+reference date when relevant, and expected result. Record the actual
+result after running each case; do not mark a case as passed before
+checking the program output and data files.
 
-Examples of important test cases include:
+| Test | Command or menu input | Reference date | Expected result |
+|---|---|---|---|
+| List all tasks | `./taskman.sh -t 2026-12-17 -l all` | 2026-12-17 | All task records are displayed. |
+| List overdue tasks | `./taskman.sh -t 2026-12-17 -l overdue` | 2026-12-17 | Non-completed tasks with due dates before 2026-12-17 are displayed. |
+| List tasks due today | `./taskman.sh -t 2026-12-17 -l today` | 2026-12-17 | Non-completed tasks due on 2026-12-17 are displayed. |
+| List tasks due this week | `./taskman.sh -t 2026-12-17 -l week` | 2026-12-17 | Non-completed tasks due within the next seven days are displayed. |
+| List blocked tasks | `./taskman.sh -t 2026-12-17 -l blocked` | 2026-12-17 | Tasks with missing or unfinished dependencies are identified as blocked. |
+| Project progress | `./taskman.sh -t 2026-12-17 -R` | 2026-12-17 | The progress report displays task totals and completion percentages for each project. |
+| Generate notifications | `./taskman.sh -t 2026-12-17 -n` | 2026-12-17 | Matching overdue or due-soon messages are appended to `data/notifications.log`. |
+| Add a project | Interactive menu: `1` (Manage Projects), then `1` (Add Project); enter a valid project name and owner | Use the selected reference date | A new project ID is generated and the project is saved with Active status. |
+| Add a task | Interactive menu: `2` (Add Task); enter an active project ID and valid task details | Use the selected reference date | A new task ID is generated and the task is saved with Pending status. |
+| Reject invalid input | Choose Add Task and enter an invalid date or priority | Use the selected reference date | The invalid value is rejected and the program asks for valid input again. |
+| Prevent early completion | Choose Change Task Status (`4`) for a task whose dependency is unfinished | Use the selected reference date | The program refuses completion and identifies the unfinished or missing dependency. |
+| Prevent deletion of a dependency | Choose Delete Task (`5`) for a task used as another task's dependency | Not date-dependent | The program refuses to delete the task. |
+| Recurring task | Choose Change Task Status (`4`) and complete an eligible recurring task | Use the selected reference date | The completed occurrence is saved and a new occurrence is created with the next due date. |
+| Archive project | Manage Projects (`1`), then Archive Project (`3`); select a project with unfinished tasks | Not date-dependent | The program refuses to archive the project. |
 
-1.  Add a project or task with valid information and check that a new ID
-    is created and the record is saved.
-2.  Enter an invalid date, priority, status, or unknown project ID and
-    check that the input is rejected.
-3.  Try to complete a task while one of its dependencies is unfinished
-    or missing and check that completion is refused.
-4.  Try to delete a task that another task depends on and check that
-    deletion is refused.
-5.  Complete a recurring task and check that the next occurrence is
-    created with the correct due date.
-6.  Check monthly recurrence around the end of a month, especially a
-    task originally due on the 31st.
-7.  Try to archive a project that still has unfinished tasks and check
-    that the program refuses.
-8.  Run the notification mode and check that matching deadline messages
-    are appended to `notifications.log`.
-
-For each test, record:
-
--   The command or menu choice used.
--   The reference date, if the test depends on dates.
--   The expected result.
--   The actual result.
--   Whether the test passed or failed.
-
-The sample dataset provides records for testing different situations;
-the test result must still be checked by running the program. We should
-not mark a test as passed unless the actual output matches the expected
-result.
+For date-dependent cases, the `-t` option fixes the reference date so
+that results are repeatable. The dates and task IDs above are examples;
+select records in the sample dataset that meet the stated conditions.
+After each test, inspect the relevant output and, when applicable,
+`projects.txt`, `tasks.txt`, `activity.log`, or `notifications.log`.
+Fill in the actual result and PASS/FAIL status in your own test record.
 
 ## 11. Learning Resources
 
