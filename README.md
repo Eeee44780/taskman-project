@@ -15,17 +15,12 @@ and deadlines, track progress, and organize tasks based on their
 dependencies. It also helps users identify overdue tasks, manage
 recurring tasks, and generate reports to monitor project progress.
 
-Our goal is to make project management easier, more organized, and help
-users keep track of their work without missing important tasks or
-deadlines.
-
 ## 2. Project Files and Data Organization
 
 ``` text
 taskman-project/
 ├── taskman.sh
 ├── README.md
-├── README.txt
 ├── crontab.txt
 └── data/
     ├── projects.txt
@@ -107,7 +102,7 @@ The main groups are:
 6.  Notification functions.
 7.  The main controller.
 
-## 4. Function-by-Function Explanation
+## 4. Functions Explanation
 
 The explanations below follow the 35 functions in our current
 `taskman.sh` source file. Code blocks use Bash syntax highlighting so
