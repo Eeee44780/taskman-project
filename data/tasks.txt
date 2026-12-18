@@ -29,4 +29,3 @@ T028|P003|Receive the first customer orders|High|Completed|2026-11-15|Sales|T027
 T029|P003|Prepare customer orders|High|Completed|2026-11-17|Baking|T028|none|2026-11-07|2026-11-17
 T030|P003|Deliver the first cookie boxes|High|Completed|2026-11-19|Delivery|T029|none|2026-11-08|2026-11-19
 T031|P001|Review monthly ingredient supplies|Medium|Pending|2027-01-31|Inventory|-|monthly|2026-12-12|-
-

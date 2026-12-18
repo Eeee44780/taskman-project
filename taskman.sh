@@ -1318,7 +1318,7 @@ activity_history() {
             tail -n "$((10#$count))" "$log_file"
             ;;
         2)
-            IFS= read -r -p "Project or task ID (e.g. P001 or T014): " id || return 1
+            IFS= read -r -p "Project or task ID: " id || return 1
             id="${id^^}"
             if [[ ! "$id" =~ ^[PT][0-9]{3,}$ ]]; then
                 echo "Error: use an ID like P001 or T014." >&2
