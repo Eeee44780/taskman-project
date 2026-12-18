@@ -27,7 +27,6 @@ taskman-project/
 ├── README.md
 ├── README.txt
 ├── crontab.txt
-├── taskman-test/
 └── data/
     ├── projects.txt
     ├── tasks.txt
