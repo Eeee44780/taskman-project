@@ -123,7 +123,7 @@ log_activity() {
     local details="$3"
     local timestamp
 
-    timestamp=$(date '+%Y-%m-%d %H:%M:%S') || return 1
+    timestamp="$REF_DATE $(date +%T)"
     printf '[%s] %s %s - %s\n' \
        "$timestamp" "$action" "$id" "$details" \
         >> "$DATA_DIR/activity.log" || return 1
@@ -739,7 +739,7 @@ add_project() {
     new_id=$(next_id project) || return 1
 
     # append the new line to projects.txt without risking the old data
-    { cat "$DATA_DIR/projects.txt"
+    { awk 1 "$DATA_DIR/projects.txt"
       printf '%s|%s|%s|%s|Active\n' "$new_id" "$name" "$owner" "$REF_DATE"
     } | safe_write "$DATA_DIR/projects.txt" || return 1
 
